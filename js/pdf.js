@@ -271,9 +271,13 @@ function gambarJudul(doc, y, teks) {
   doc.setFont(PDF_FONT, 'bold')
   doc.setFontSize(PDF_UKURAN.judul)
   doc.setTextColor(...PDF_WARNA.teks)
+  doc.setDrawColor(...PDF_WARNA.teks)
+  doc.setLineWidth(0.35)
   let yy = y
   doc.splitTextToSize(teks.toUpperCase(), lebar - 2 * PDF_MARGIN).forEach((b) => {
     doc.text(b, lebar / 2, yy, { align: 'center', baseline: 'top' })
+    const w = doc.getTextWidth(b)
+    doc.line((lebar - w) / 2, yy + 4.8, (lebar + w) / 2, yy + 4.8)
     yy += 5.8
   })
   doc.setFont(PDF_FONT, 'normal')
