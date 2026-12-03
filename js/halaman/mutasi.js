@@ -29,10 +29,10 @@ export function render(wadah, pengguna) {
   const sumber = sumberMutasi(filter)
   const PEMILIK = 'siswaMasuk:' + pengguna.id
 
-  function bukaForm(id) {
+  function bukaForm(id, mutasiAwal = null) {
     renderForm(wadah, {
       id,
-      awal: id ? sumber.cari(id) : null,
+      awal: mutasiAwal || (id ? sumber.cari(id) : null),
       onSelesai: (idBaru) => (idBaru ? bukaDetail(idBaru) : tampilDaftar()),
     })
     window.scrollTo(0, 0)
@@ -48,7 +48,7 @@ export function render(wadah, pengguna) {
       bisaHapusMutasi: bisaTulis,
       bisaUbahNomor: bisaTulis,
       onKembali: tampilDaftar,
-      onUbah: () => bukaForm(id),
+      onUbah: (m) => bukaForm(id, m),
     })
     window.scrollTo(0, 0)
   }

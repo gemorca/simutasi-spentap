@@ -88,6 +88,7 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
 
   let detail = null
   let riwayat = []
+  let riwayatSiap = false
   let catatan = ''
   let info = ''
   let sibuk = false
@@ -118,12 +119,20 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
   }
 
   const ambil = async () => {
-    const [d, r] = await Promise.all([panggilApi('mutasiDetail', { id }), panggilApi('mutasiRiwayat', { id })])
+    const pRiwayat = panggilApi('mutasiRiwayat', { id }).then((r) => {
+      if (!akar.isConnected) return
+      riwayat = r
+      riwayatSiap = true
+      const badge = akar.querySelector('#tab-riwayat span')
+      if (badge) badge.textContent = String(r.length)
+      if (detail && tab === 'riwayat') gambar()
+    }).catch(() => {})
+    const d = await panggilApi('mutasiDetail', { id })
     if (!akar.isConnected) return false
     const idAktif = new Set(d.lampiran.map((x) => String(x.id)))
     for (const k of berkasMemori.keys()) { if (!idAktif.has(k)) berkasMemori.delete(k) }
     detail = d
-    riwayat = r
+    if (tab === 'riwayat') await pRiwayat
     return true
   }
 
@@ -317,6 +326,7 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
   }
 
   function panelRiwayat(m) {
+    if (!riwayatSiap) return `<div role="tabpanel" id="panel-riwayat" aria-labelledby="tab-riwayat"><p class="flex items-center gap-2 text-sm font-medium text-slate-500">${spinner()}<span>Memuat riwayat aktivitas...</span></p></div>`
     if (riwayat.length === 0) return '<div role="tabpanel" id="panel-riwayat" aria-labelledby="tab-riwayat"><p class="text-sm font-medium text-slate-400">Belum ada riwayat aktivitas</p></div>'
     const urut = riwayat.slice().reverse()
     const tampil = semuaRiwayat ? urut : urut.slice(0, BATAS_RIWAYAT)
@@ -360,7 +370,7 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
       arsip
         ? { id: 'lampiran', label: 'Lampiran Berkas', badge: String(lampiran.length) }
         : { id: 'lampiran', label: 'Lampiran Berkas', badge: lengkap + '/' + wajib.length, kurang: lengkap < wajib.length },
-      { id: 'riwayat', label: 'Riwayat Log', badge: String(riwayat.length) },
+      { id: 'riwayat', label: 'Riwayat Log', badge: riwayatSiap ? String(riwayat.length) : '...' },
     ]
     const barTab = `<div role="tablist" aria-label="Bagian detail" class="mut-tabs mb-6 flex gap-2 overflow-x-auto border-b border-slate-200">${tabs.map((t) =>
       `<button type="button" role="tab" id="tab-${t.id}" data-aksi="tab" data-id="${t.id}" aria-selected="${tab === t.id}" aria-controls="panel-${t.id}" tabindex="${tab === t.id ? 0 : -1}"
@@ -782,7 +792,7 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
   pasangAksi(akar, {
     kembali: keluar,
     'muat-ulang': muatAwal,
-    ubah: () => onUbah(),
+    ubah: () => onUbah(detail ? detail.mutasi : null),
     ajukan,
     batalkan,
     'cetak-surat': cetakSurat,

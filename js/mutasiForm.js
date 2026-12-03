@@ -119,9 +119,15 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
     }
   }
 
+  const lengkapAwal = (b) => Boolean(b && b.kelas_id !== undefined && KUNCI_DETAIL.every((k) => b[k] !== undefined))
+
   async function muat(pakaiAwal = true) {
     const baris = pakaiAwal && id ? awal : null
     const kelasCache = baris ? ambilCache('kelas') : undefined
+    if (baris && kelasCache && lengkapAwal(baris)) {
+      gambar(kelasCache, baris, false)
+      return
+    }
     if (baris && kelasCache) {
       gambar(kelasCache, baris, true)
       try {
@@ -138,10 +144,10 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
     try {
       const [kelas, detail] = await Promise.all([
         panggilApi('kelasDaftar'),
-        id ? panggilApi('mutasiDetail', { id }) : Promise.resolve(null),
+        id && !lengkapAwal(baris) ? panggilApi('mutasiDetail', { id }) : Promise.resolve(null),
       ])
       if (!akar.isConnected) return
-      gambar(kelas, detail ? detail.mutasi : null)
+      gambar(kelas, detail ? detail.mutasi : baris)
     } catch (err) {
       if (!akar.isConnected) return
       akar.innerHTML = judul(Boolean(id)) + galatMuat(err.message)
@@ -151,8 +157,8 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
   function gambar(kelas, m, menunggu = false) {
     modeArsip = Boolean(m && m.sumber === 'arsip')
     dikunci.clear()
-    if (menunggu) {
-      KUNCI_DETAIL.forEach((nama) => dikunci.add(nama))
+    if (menunggu && m) {
+      KUNCI_DETAIL.forEach((nama) => { if (m[nama] === undefined) dikunci.add(nama) })
       if (m.kelas_id === undefined) dikunci.add('kelas_id')
     }
     const nk = (nama) => dikunci.has(nama)
