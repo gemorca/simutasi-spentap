@@ -90,10 +90,10 @@ export function render(wadah, pengguna) {
     })
   }
 
+  const bolehBuatKelas7 = () => sudahMuat && !daftar.some((k) => uraiKelas(k.nama_kelas).tingkat === 7)
+
   function bannerKelasTujuh() {
-    if (!sudahMuat) return ''
-    const adaKelas7 = daftar.some((k) => uraiKelas(k.nama_kelas).tingkat === 7)
-    if (adaKelas7) return ''
+    if (!bolehBuatKelas7()) return ''
     const ta = taAktif()
     return `<div role="status" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm">
       <p class="font-medium text-amber-900"><strong>Kelas VII belum dibuat</strong>${ta ? ` untuk tahun ajaran ${esc(ta)}` : ''}. Buat Kelas VII saat daftar rombel murid baru sudah siap.</p>
@@ -102,6 +102,8 @@ export function render(wadah, pengguna) {
   }
 
   function gambarIsi() {
+    const btnKelas7 = wadah.querySelector('[data-tombol-kelas7]')
+    if (btnKelas7) btnKelas7.classList.toggle('hidden', !bolehBuatKelas7())
     const isi = wadah.querySelector('[data-isi]')
     if (!isi) return
     terapkanFilter()
@@ -174,7 +176,7 @@ export function render(wadah, pengguna) {
       sub: ta
         ? `Daftar kelas aktif tahun ajaran ${ta}. Kelas tahun ajaran sebelumnya disimpan otomatis sebagai arsip.`
         : 'Atur data kelas aktif, kapasitas kuota, dan wali kelas.',
-      aksi: `<button type="button" data-aksi="buat-massal" class="${KELAS.tombol}">Buat Kelas VII Sekaligus</button><button type="button" data-aksi="tambah" class="${KELAS.utama}">Tambah Kelas</button>`,
+      aksi: `<button type="button" data-aksi="buat-massal" data-tombol-kelas7 class="${KELAS.tombol}${bolehBuatKelas7() ? '' : ' hidden'}">Buat Kelas VII Sekaligus</button><button type="button" data-aksi="tambah" class="${KELAS.utama}">Tambah Kelas</button>`,
     }) + formFilter() + '<div data-isi></div>'
     pasangAksi(wadah, PETA_DAFTAR)
     pasangFilter(wadah.querySelector('[data-filter]'), filter, () => {
@@ -229,7 +231,7 @@ export function render(wadah, pengguna) {
 
   const PETA_DAFTAR = {
     tambah: () => tampilForm(null),
-    'buat-massal': () => tampilFormMassal(),
+    'buat-massal': () => { if (bolehBuatKelas7()) tampilFormMassal() },
     ubah: (id) => { const k = cari(id); if (k) tampilForm(k) },
     hapus: (id) => hapus(cari(id)),
     'mulai-pilih': () => { pilihan.mulai(); gambarIsi() },
