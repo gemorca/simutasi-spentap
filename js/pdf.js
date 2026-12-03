@@ -195,12 +195,12 @@ function pastikanRuang(doc, y, tinggi) {
   return y
 }
 
-function gambarLogo(doc, logo, x, y) {
+function gambarLogo(doc, logo, x, y, kotak = PDF_LOGO_KOTAK) {
   if (!logo) return
-  const skala = Math.min(PDF_LOGO_KOTAK / logo.lebar, PDF_LOGO_KOTAK / logo.tinggi)
+  const skala = Math.min(kotak / logo.lebar, kotak / logo.tinggi)
   const w = logo.lebar * skala
   const h = logo.tinggi * skala
-  doc.addImage(logo.data, 'PNG', x + (PDF_LOGO_KOTAK - w) / 2, y + (PDF_LOGO_KOTAK - h) / 2, w, h)
+  doc.addImage(logo.data, 'PNG', x + (kotak - w) / 2, y + (kotak - h) / 2, w, h)
 }
 
 function gambarKop(doc, sekolah, logoSekolah, logoBonbol) {
@@ -238,6 +238,49 @@ function gambarKop(doc, sekolah, logoSekolah, logoBonbol) {
 
   const bawah = Math.max(y + PDF_LOGO_KOTAK, yTeks) + 2
   doc.setDrawColor(...PDF_WARNA.navy)
+  doc.setLineWidth(0.9)
+  doc.line(PDF_MARGIN, bawah, lebar - PDF_MARGIN, bawah)
+  doc.setLineWidth(0.25)
+  doc.line(PDF_MARGIN, bawah + 1.5, lebar - PDF_MARGIN, bawah + 1.5)
+  return bawah + 7
+}
+
+function gambarKopSurat(doc, logoSekolah, logoBonbol) {
+  const { lebar } = halaman(doc)
+  const kotakLogo = 23
+  const pusat = lebar / 2
+  const y = PDF_MARGIN
+
+  gambarLogo(doc, logoBonbol, PDF_MARGIN, y + 0.6, kotakLogo)
+  gambarLogo(doc, logoSekolah, lebar - PDF_MARGIN - kotakLogo, y + 0.6, kotakLogo)
+
+  doc.setTextColor(...PDF_WARNA.teks)
+  let yTeks = y
+
+  doc.setFont(PDF_FONT, 'bold')
+  doc.setFontSize(12)
+  doc.text('PEMERINTAHAN KABUPATEN BONE BOLANGO', pusat, yTeks, { align: 'center', baseline: 'top' })
+  yTeks += 4.8
+
+  doc.text('DINAS PENDIDIKAN DAN KEBUDAYAAN', pusat, yTeks, { align: 'center', baseline: 'top' })
+  yTeks += 4.8
+
+  doc.setFontSize(14)
+  doc.text('SMP NEGERI 1 TAPA', pusat, yTeks, { align: 'center', baseline: 'top' })
+  yTeks += 5.4
+
+  doc.setFont(PDF_FONT, 'italic')
+  doc.setFontSize(10)
+  doc.text('Jln. Irigasi No. 233 (0435)   824810   96182', pusat, yTeks, { align: 'center', baseline: 'top' })
+  yTeks += 4.3
+
+  doc.setFont(PDF_FONT, 'normal')
+  doc.setFontSize(10)
+  doc.text('Web : www.smpn1tapa.sch.id e-mail : spensa.tapa@gmail.com', pusat, yTeks, { align: 'center', baseline: 'top' })
+  yTeks += 4.3
+
+  const bawah = Math.max(y + 0.6 + kotakLogo, yTeks) + 1.9
+  doc.setDrawColor(...PDF_WARNA.teks)
   doc.setLineWidth(0.9)
   doc.line(PDF_MARGIN, bawah, lebar - PDF_MARGIN, bawah)
   doc.setLineWidth(0.25)
@@ -490,11 +533,20 @@ export async function unduhPdfSurat(data) {
   const { lebar } = halaman(doc)
   const area = lebar - 2 * PDF_MARGIN
 
-  let y = gambarKop(doc, sekolah, logoSekolah, logoBonbol)
-  y = gambarJudul(doc, y + 2, 'Surat Keterangan')
+  let y = gambarKopSurat(doc, logoSekolah, logoBonbol) + 2
+  const judul = 'SURAT KETERANGAN'
+  doc.setFont(PDF_FONT, 'bold')
+  doc.setFontSize(PDF_UKURAN.judul)
+  doc.setTextColor(...PDF_WARNA.teks)
+  doc.text(judul, lebar / 2, y, { align: 'center', baseline: 'top' })
+  const lebarJudul = doc.getTextWidth(judul)
+  doc.setDrawColor(...PDF_WARNA.teks)
+  doc.setLineWidth(0.35)
+  doc.line((lebar - lebarJudul) / 2, y + 4.8, (lebar + lebarJudul) / 2, y + 4.8)
+
+  y += 5.5
   doc.setFont(PDF_FONT, 'normal')
   doc.setFontSize(PDF_UKURAN.isi)
-  doc.setTextColor(...PDF_WARNA.teks)
   doc.text('Nomor: ' + aman(surat.nomor), lebar / 2, y, { align: 'center', baseline: 'top' })
   y += 10
 
