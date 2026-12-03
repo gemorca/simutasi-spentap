@@ -5,7 +5,7 @@ import { urutKelas } from './urutKelas.js'
 const PDF_FONT = 'times'
 const PDF_MARGIN = 15
 const PDF_KOTA = 'Tapa'
-const PDF_LOGO_KOTAK = 20
+const PDF_LOGO_KOTAK = 23
 const PDF_TIMEOUT_GAMBAR = 6000
 const LOGO_SEKOLAH = ['assets/logo-sekolah.png']
 const LOGO_BONBOL = ['assets/logo-bonbol.png']
@@ -195,64 +195,21 @@ function pastikanRuang(doc, y, tinggi) {
   return y
 }
 
-function gambarLogo(doc, logo, x, y, kotak = PDF_LOGO_KOTAK) {
+function gambarLogo(doc, logo, x, y) {
   if (!logo) return
-  const skala = Math.min(kotak / logo.lebar, kotak / logo.tinggi)
+  const skala = Math.min(PDF_LOGO_KOTAK / logo.lebar, PDF_LOGO_KOTAK / logo.tinggi)
   const w = logo.lebar * skala
   const h = logo.tinggi * skala
-  doc.addImage(logo.data, 'PNG', x + (kotak - w) / 2, y + (kotak - h) / 2, w, h)
+  doc.addImage(logo.data, 'PNG', x + (PDF_LOGO_KOTAK - w) / 2, y + (PDF_LOGO_KOTAK - h) / 2, w, h)
 }
 
-function gambarKop(doc, sekolah, logoSekolah, logoBonbol) {
+function gambarKop(doc, logoSekolah, logoBonbol) {
   const { lebar } = halaman(doc)
-  const xTeks = PDF_MARGIN + PDF_LOGO_KOTAK + 4
-  const lebarTeks = lebar - 2 * xTeks
-  const pusat = lebar / 2
-  let y = PDF_MARGIN
-
-  gambarLogo(doc, logoSekolah, PDF_MARGIN, y)
-  gambarLogo(doc, logoBonbol, lebar - PDF_MARGIN - PDF_LOGO_KOTAK, y)
-
-  doc.setTextColor(...PDF_WARNA.navy)
-  doc.setFont(PDF_FONT, 'bold')
-  doc.setFontSize(15)
-  const nama = doc.splitTextToSize(aman(sekolah.nama).toUpperCase(), lebarTeks)
-  let yTeks = y + 4
-  nama.forEach((b) => {
-    doc.text(b, pusat, yTeks, { align: 'center', baseline: 'top' })
-    yTeks += 6.4
-  })
-
-  doc.setTextColor(...PDF_WARNA.teks)
-  doc.setFont(PDF_FONT, 'normal')
-  if (sekolah.npsn) {
-    doc.setFontSize(10)
-    doc.text('NPSN ' + aman(sekolah.npsn), pusat, yTeks, { align: 'center', baseline: 'top' })
-    yTeks += 4.8
-  }
-  doc.setFontSize(9)
-  doc.splitTextToSize(aman(sekolah.alamat), lebarTeks).forEach((b) => {
-    doc.text(b, pusat, yTeks, { align: 'center', baseline: 'top' })
-    yTeks += 4.2
-  })
-
-  const bawah = Math.max(y + PDF_LOGO_KOTAK, yTeks) + 2
-  doc.setDrawColor(...PDF_WARNA.navy)
-  doc.setLineWidth(0.9)
-  doc.line(PDF_MARGIN, bawah, lebar - PDF_MARGIN, bawah)
-  doc.setLineWidth(0.25)
-  doc.line(PDF_MARGIN, bawah + 1.5, lebar - PDF_MARGIN, bawah + 1.5)
-  return bawah + 7
-}
-
-function gambarKopSurat(doc, logoSekolah, logoBonbol) {
-  const { lebar } = halaman(doc)
-  const kotakLogo = 23
   const pusat = lebar / 2
   const y = PDF_MARGIN
 
-  gambarLogo(doc, logoBonbol, PDF_MARGIN, y + 0.6, kotakLogo)
-  gambarLogo(doc, logoSekolah, lebar - PDF_MARGIN - kotakLogo, y + 0.6, kotakLogo)
+  gambarLogo(doc, logoBonbol, PDF_MARGIN, y + 0.6)
+  gambarLogo(doc, logoSekolah, lebar - PDF_MARGIN - PDF_LOGO_KOTAK, y + 0.6)
 
   doc.setTextColor(...PDF_WARNA.teks)
   let yTeks = y
@@ -276,11 +233,32 @@ function gambarKopSurat(doc, logoSekolah, logoBonbol) {
 
   doc.setFont(PDF_FONT, 'normal')
   doc.setFontSize(10)
-  doc.text('Web : www.smpn1tapa.sch.id e-mail : spensa.tapa@gmail.com', pusat, yTeks, { align: 'center', baseline: 'top' })
+  const labelWeb = 'Web : '
+  const teksWeb = 'www.smpn1tapa.sch.id'
+  const labelEmail = ' e-mail : '
+  const teksEmail = 'spensa.tapa@gmail.com'
+  const teksKontak = labelWeb + teksWeb + labelEmail + teksEmail
+  doc.text(teksKontak, pusat, yTeks, { align: 'center', baseline: 'top' })
+
+  const xAwal = pusat - doc.getTextWidth(teksKontak) / 2
+  const yGarisKontak = yTeks + 3.7
+  doc.setDrawColor(...PDF_WARNA.teks)
+  doc.setLineWidth(0.22)
+  doc.line(
+    xAwal + doc.getTextWidth(labelWeb),
+    yGarisKontak,
+    xAwal + doc.getTextWidth(labelWeb + teksWeb),
+    yGarisKontak,
+  )
+  doc.line(
+    xAwal + doc.getTextWidth(labelWeb + teksWeb + labelEmail),
+    yGarisKontak,
+    xAwal + doc.getTextWidth(teksKontak),
+    yGarisKontak,
+  )
   yTeks += 4.3
 
-  const bawah = Math.max(y + 0.6 + kotakLogo, yTeks) + 1.9
-  doc.setDrawColor(...PDF_WARNA.teks)
+  const bawah = Math.max(y + 0.6 + PDF_LOGO_KOTAK, yTeks) + 1.9
   doc.setLineWidth(0.9)
   doc.line(PDF_MARGIN, bawah, lebar - PDF_MARGIN, bawah)
   doc.setLineWidth(0.25)
@@ -451,7 +429,7 @@ export async function unduhPdfRekap(lap) {
   const doc = new jsPDF({ orientation: orientasiOtomatis(kepalaDaftar.length), unit: 'mm', format: 'a4' })
   doc.setProperties({ title: 'Rekapitulasi Mutasi Siswa Masuk ' + bersihkan(periode.label) })
 
-  let y = gambarKop(doc, sekolah, logoSekolah, logoBonbol)
+  let y = gambarKop(doc, logoSekolah, logoBonbol)
   y = gambarJudul(doc, y, 'Rekapitulasi Mutasi Siswa Masuk')
   y = gambarKeterangan(doc, y, [
     ['Periode', `<b>${aman(periode.label)}</b>`],
@@ -533,7 +511,7 @@ export async function unduhPdfSurat(data) {
   const { lebar } = halaman(doc)
   const area = lebar - 2 * PDF_MARGIN
 
-  let y = gambarKopSurat(doc, logoSekolah, logoBonbol) + 2
+  let y = gambarKop(doc, logoSekolah, logoBonbol) + 2
   const judul = 'SURAT KETERANGAN'
   doc.setFont(PDF_FONT, 'bold')
   doc.setFontSize(PDF_UKURAN.judul)
