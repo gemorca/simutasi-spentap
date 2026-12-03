@@ -10,8 +10,8 @@ const IK_TUNGGU = 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 6v6l4 2'
 const IK_LIHAT = 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12ZM12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6'
 
 const NAMA_AKSI = {
-  SISWA_TAMBAH: 'Tambah siswa', SISWA_UBAH: 'Ubah siswa', SISWA_IMPOR: 'Impor siswa',
-  MUTASI_TAMBAH: 'Buat mutasi', MUTASI_UBAH: 'Ubah mutasi', MUTASI_AJUKAN: 'Ajukan mutasi',
+  SISWA_TAMBAH: 'Tambah siswa', SISWA_UBAH: 'Ubah siswa', SISWA_IMPOR: 'Impor siswa', SISWA_HAPUS: 'Hapus siswa',
+  MUTASI_TAMBAH: 'Buat mutasi', MUTASI_UBAH: 'Ubah mutasi', MUTASI_AJUKAN: 'Ajukan mutasi', MUTASI_HAPUS: 'Hapus siswa masuk',
   MUTASI_NOMOR_SURAT: 'Ubah nomor surat', MUTASI_SURAT_TERBIT: 'Terbitkan surat',
   LAMPIRAN_UNGGAH: 'Unggah lampiran', LAMPIRAN_HAPUS: 'Hapus lampiran',
   PROFIL_FOTO_UNGGAH: 'Unggah foto profil', PROFIL_FOTO_HAPUS: 'Hapus foto profil',

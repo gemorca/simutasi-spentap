@@ -39,7 +39,7 @@ const ATURAN = {
 export function render(wadah, pengguna) {
   const admin = pengguna.peran === 'admin'
   const bisaTambah = admin || pengguna.peran === 'petugas_tu'
-  const hanyaBaca = !admin
+  const bisaHapus = bisaTambah
   let hasil = { total: 0, dipotong: false, daftar: [] }
   let kelas = []
   let semuaSiswa = null
@@ -57,7 +57,7 @@ export function render(wadah, pengguna) {
     judul: 'Data Siswa Aktif',
     sub: admin
       ? 'Kelola data siswa aktif sekolah.'
-      : bisaTambah ? 'Tambah atau impor siswa baru. Ubah dan hapus data khusus Administrator.' : 'Daftar seluruh siswa aktif (mode lihat).',
+      : bisaTambah ? 'Tambah, impor, atau hapus data siswa. Ubah biodata khusus Administrator.' : 'Daftar seluruh siswa aktif (mode lihat).',
     aksi: dengan && bisaTambah
       ? `<button type="button" data-aksi="impor" class="${KELAS.tombol}">Impor Excel/CSV</button><button type="button" data-aksi="tambah" class="${KELAS.utama}">Tambah Siswa</button>`
       : '',
@@ -79,7 +79,7 @@ export function render(wadah, pengguna) {
     const ringkas = `<p class="mb-3 text-sm font-semibold text-slate-500">Total Data: <strong class="text-slate-900">${esc(hasil.total)}</strong> siswa${hasil.dipotong ? ' (ditampilkan 300 pertama, persempit pencarian)' : ''}</p>`
     isiUlang(isi,
       ringkas
-      + (hanyaBaca ? '' : barAlat({ pilihan, total: hasil.daftar.length, satuan: SATUAN, sibuk }))
+      + (bisaHapus ? barAlat({ pilihan, total: hasil.daftar.length, satuan: SATUAN, sibuk }) : '')
       + tabel({
         kolom: [
           { judul: 'NISN/NIS', nilai: (s) => s.nisn_nis || '-' },
@@ -91,18 +91,16 @@ export function render(wadah, pengguna) {
         baris: hasil.daftar,
         aksi: () => [
           { aksi: 'detail', label: 'Lihat detail', d: IK_LIHAT },
-          ...(hanyaBaca ? [] : [
-            { aksi: 'ubah', label: 'Ubah', d: IKON.ubah },
-            { aksi: 'hapus', label: 'Hapus', d: IKON.hapus, bahaya: true },
-          ]),
+          ...(admin ? [{ aksi: 'ubah', label: 'Ubah', d: IKON.ubah }] : []),
+          ...(bisaHapus ? [{ aksi: 'hapus', label: 'Hapus', d: IKON.hapus, bahaya: true }] : []),
         ],
-        pilih: hanyaBaca ? null : {
+        pilih: bisaHapus ? {
           aktif: pilihan.aktif,
           ada: (id) => pilihan.ada(String(id)),
           semua: pilihan.semuaDipilih,
           sebagian: pilihan.sebagian,
           label: (s) => 'Pilih siswa ' + s.nama,
-        },
+        } : null,
         kosong: {
           ikon: IK_ORANG, judul: 'Tidak ada siswa ditemukan',
           teks: bisaTambah
@@ -110,7 +108,7 @@ export function render(wadah, pengguna) {
             : 'Ubah kata kunci atau pilih kelas lain.',
         },
       })
-      + (hanyaBaca ? '' : barAksiBawah({ pilihan, satuan: SATUAN, sibuk })))
+      + (bisaHapus ? barAksiBawah({ pilihan, satuan: SATUAN, sibuk }) : ''))
   }
 
   function pakaiCache() {
@@ -198,19 +196,23 @@ export function render(wadah, pengguna) {
     if (perluSegar) segarkanSenyap()
   }
 
-  async function hapus(s) {
-    if (!s) return
+  async function hapus(s, dariDetail = false) {
+    if (!s || !bisaHapus) return
     const ya = await dialogKonfirmasi({
       judul: 'Hapus siswa permanen?',
-      pesan: 'Siswa ' + s.nama + ' akan dihapus permanen. Data tidak dapat dikembalikan.',
+      pesan: 'Siswa ' + s.nama + ' beserta data siswa masuk, riwayat kelas, dan seluruh berkas lampirannya di Google Drive (jika ada) akan dihapus permanen. Data tidak dapat dikembalikan.',
       ya: 'Hapus permanen',
       bahaya: true,
     })
     if (!ya || !wadah.isConnected) return
     try {
       await panggilApi('siswaHapus', { id: s.id })
-      tampilPesan({ jenis: 'sukses', teks: 'Data siswa berhasil dihapus' })
-      if (wadah.isConnected) segarkanSenyap()
+      window.dispatchEvent(new Event('notif-segarkan'))
+      tampilPesan({ jenis: 'sukses', teks: 'Data siswa beserta data terkait berhasil dihapus' })
+      if (wadah.isConnected) {
+        if (dariDetail) tampilDaftar(true)
+        else segarkanSenyap()
+      }
     } catch (err) {
       tampilPesan({ jenis: 'galat', teks: err.message })
     }
@@ -218,10 +220,10 @@ export function render(wadah, pengguna) {
 
   async function hapusTerpilih() {
     const n = pilihan.jumlah
-    if (!n || sibuk) return
+    if (!n || sibuk || !bisaHapus) return
     const ya = await dialogKonfirmasi({
       judul: 'Hapus ' + n + ' siswa permanen?',
-      pesan: n + ' siswa terpilih akan dihapus permanen. Data tidak dapat dikembalikan.',
+      pesan: n + ' siswa terpilih beserta data siswa masuk, riwayat kelas, dan seluruh berkas lampirannya di Google Drive (jika ada) akan dihapus permanen. Data tidak dapat dikembalikan.',
       ya: 'Hapus ' + n + ' siswa',
       bahaya: true,
     })
@@ -231,6 +233,7 @@ export function render(wadah, pengguna) {
     try {
       const ids = pilihan.daftarId.map((id) => (cari(id) || {}).id)
       const res = await panggilApi('siswaBulkDestroy', { ids })
+      window.dispatchEvent(new Event('notif-segarkan'))
       tampilPesan(ringkasanMassal(res, SATUAN))
       pilihan.selesai()
     } catch (err) {
@@ -296,8 +299,9 @@ export function render(wadah, pengguna) {
 
     const kelasTeks = d.nama_kelas ? d.nama_kelas + (d.tahun_ajaran ? ' - ' + d.tahun_ajaran : '') : ''
     const ttl = [d.tempat_lahir, tanggalLengkap(d.tanggal_lahir)].filter(Boolean).join(', ')
-    wadah.innerHTML = judulDetail(admin
-      ? `<button type="button" data-aksi="ubah-detail" class="${KELAS.utama}">Ubah</button>` : '')
+    const tombolDetail = (admin ? `<button type="button" data-aksi="ubah-detail" class="${KELAS.utama}">Ubah</button>` : '')
+      + (bisaHapus ? `<button type="button" data-aksi="hapus-detail" class="${KELAS.bahaya}">Hapus</button>` : '')
+    wadah.innerHTML = judulDetail(tombolDetail)
       + `<div class="grid gap-6">`
       + bagianBio('Data Pribadi',
         butirBio('Nama lengkap', d.nama)
@@ -316,6 +320,7 @@ export function render(wadah, pengguna) {
     pasangAksi(wadah, {
       kembali: () => tampilDaftar(false),
       'ubah-detail': () => tampilForm(d),
+      'hapus-detail': () => hapus(d, true),
     })
   }
 

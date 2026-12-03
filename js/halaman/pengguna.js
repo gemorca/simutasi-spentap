@@ -109,7 +109,7 @@ export function render(wadah, saya) {
     if (!u || sendiri(u)) return
     const ya = await dialogKonfirmasi({
       judul: 'Hapus pengguna?',
-      pesan: 'Akun ' + u.username + ' akan dihapus permanen dan tidak bisa login lagi. Data tidak dapat dikembalikan.',
+      pesan: 'Akun ' + u.username + ' beserta foto profilnya di Google Drive (jika ada) akan dihapus permanen dan tidak bisa login lagi. Data tidak dapat dikembalikan.',
       ya: 'Hapus',
       bahaya: true,
     })
@@ -149,7 +149,7 @@ export function render(wadah, saya) {
     if (!n || sibuk) return
     const ya = await dialogKonfirmasi({
       judul: 'Hapus ' + n + ' pengguna?',
-      pesan: 'Akun terpilih akan dihapus permanen dan tidak bisa login lagi. Data tidak dapat dikembalikan.',
+      pesan: 'Akun terpilih beserta foto profilnya di Google Drive (jika ada) akan dihapus permanen dan tidak bisa login lagi. Data tidak dapat dikembalikan.',
       ya: 'Hapus ' + n + ' pengguna',
       bahaya: true,
     })

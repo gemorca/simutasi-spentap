@@ -4,8 +4,8 @@ const SEMUA_ENTITAS = [...NAMA]
 
 const DAMPAK = {
     siswaSimpan: ['siswa', 'kelas', 'dashboard'],
-    siswaHapus: ['siswa', 'kelas', 'dashboard'],
-    siswaBulkDestroy: ['siswa', 'kelas', 'dashboard'],
+    siswaHapus: SEMUA_ENTITAS,
+    siswaBulkDestroy: SEMUA_ENTITAS,
     siswaImpor: ['siswa', 'kelas', 'dashboard'],
 
     kelasSimpan: ['kelas', 'siswa', 'mutasi', 'dashboard'],
@@ -16,7 +16,8 @@ const DAMPAK = {
 
     mutasiSimpan: ['mutasi', 'dashboard'],
     mutasiAjukan: ['mutasi', 'dashboard'],
-    mutasiHapus: ['mutasi', 'dashboard'],
+    mutasiHapus: SEMUA_ENTITAS,
+    mutasiBulkDestroy: SEMUA_ENTITAS,
     mutasiTolak: ['mutasi', 'dashboard'],
     lampiranUnggah: ['mutasi', 'dashboard'],
     lampiranHapus: ['mutasi', 'dashboard'],

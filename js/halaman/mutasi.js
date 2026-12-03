@@ -1,10 +1,15 @@
 import { panggilApi, ambilCache } from '../api.js'
-import { esc, KELAS, IKON, judulHalaman, lencana, tabel, pasangAksi } from '../ui.js'
+import {
+  esc, KELAS, IKON, aksiIkon, judulHalaman, lencana, tabel, isiUlang, pasangAksi,
+  pilihanMassal, barAlat, barAksiBawah, ringkasanMassal, dialogKonfirmasi, tampilPesan,
+} from '../ui.js'
 import { formFilterMutasi, pasangFilter, opsiKelas } from '../mutasiFilter.js'
 import { sumberMutasi } from '../sumberMutasi.js'
 import { renderForm } from '../mutasiForm.js'
 import { renderDetail, pulihkanTerbuka, hapusTerbuka } from '../mutasiDetail.js'
 import { bukaImporMutasiArsip } from '../imporMutasiArsip.js'
+
+const SATUAN = 'siswa masuk'
 
 const OPSI_STATUS = [
   { nilai: '', label: 'Semua status' },
@@ -40,7 +45,7 @@ export function render(wadah, pengguna) {
       tabAwal,
       hanyaBaca: !bisaTulis,
       bisaBatalkan: admin,
-      bisaHapusMutasi: admin,
+      bisaHapusMutasi: bisaTulis,
       bisaUbahNomor: bisaTulis,
       onKembali: tampilDaftar,
       onUbah: () => bukaForm(id),
@@ -48,28 +53,14 @@ export function render(wadah, pengguna) {
     window.scrollTo(0, 0)
   }
 
-  function gambarIsi(akar, hasil) {
-    akar.querySelector('[data-isi]').innerHTML = `<p class="mb-3 text-sm font-semibold text-slate-500">Total Data: <strong class="text-slate-900">${esc(hasil.total)}</strong>${hasil.dipotong ? ' (ditampilkan 300 pertama)' : ''}</p>`
-      + tabel({
-        kolom: [
-          { judul: 'Nama Siswa', isi: 'kiri', html: (m) => `<strong class="text-slate-900 font-bold">${esc(m.nama_siswa)}</strong>${m.sumber === 'arsip' ? ' <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-500">Arsip</span>' : ''}` },
-          { judul: 'Kelas', nilai: (m) => m.nama_kelas },
-          { judul: 'Tanggal Masuk', nilai: (m) => m.tanggal },
-          { judul: 'Sekolah Asal', isi: 'kiri', nilai: (m) => m.sekolah },
-          { judul: 'Lampiran', rata: 'angka', nilai: (m) => m.jumlah_lampiran },
-          { judul: 'Status', di: 'tanda', html: (m) => lencana(m.status) },
-          { judul: 'Aksi', rata: 'tengah', di: 'aksi', html: (m) => `<button type="button" data-aksi="buka" data-id="${esc(m.id)}" class="${KELAS.tombol} ${KELAS.kecil}">Buka Detail</button>` },
-        ],
-        baris: hasil.daftar,
-        kosong: { ikon: IKON.info, judul: 'Belum ada data siswa masuk' },
-      })
-  }
-
-  const muatIsi = (akar) => sumber.muat(akar.querySelector('[data-isi]'), (hasil) => gambarIsi(akar, hasil))
-  const saringIsi = (akar) => sumber.saring(akar.querySelector('[data-isi]'), (hasil) => gambarIsi(akar, hasil))
-
   function tampilDaftar() {
     hapusTerbuka()
+    const pilihan = pilihanMassal()
+    let hasilTerakhir = { total: 0, dipotong: false, daftar: [] }
+    let sibuk = false
+    const idStr = (m) => String(m.id)
+    const cari = (id) => hasilTerakhir.daftar.find((m) => idStr(m) === String(id)) || sumber.cari(id)
+
     const akar = document.createElement('div')
     wadah.innerHTML = ''
     wadah.appendChild(akar)
@@ -83,16 +74,114 @@ export function render(wadah, pengguna) {
       aksi: (admin ? `<button type="button" data-aksi="impor-arsip" class="${KELAS.tombol}">Impor Arsip</button>` : '')
         + (bisaTulis ? `<button type="button" data-aksi="tambah" class="${KELAS.utama}">Tambah Siswa Masuk</button>` : ''),
     }) + formFilterMutasi(filter, kelas, OPSI_STATUS) + '<div data-isi></div>'
+
+    function gambarIsi() {
+      const isi = akar.querySelector('[data-isi]')
+      if (!isi) return
+      const hasil = hasilTerakhir
+      isiUlang(isi, `<p class="mb-3 text-sm font-semibold text-slate-500">Total Data: <strong class="text-slate-900">${esc(hasil.total)}</strong>${hasil.dipotong ? ' (ditampilkan 300 pertama)' : ''}</p>`
+        + (bisaTulis ? barAlat({ pilihan, total: hasil.daftar.length, satuan: SATUAN, sibuk }) : '')
+        + tabel({
+          kolom: [
+            { judul: 'Nama Siswa', isi: 'kiri', html: (m) => `<strong class="text-slate-900 font-bold">${esc(m.nama_siswa)}</strong>${m.sumber === 'arsip' ? ' <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-500">Arsip</span>' : ''}` },
+            { judul: 'Kelas', nilai: (m) => m.nama_kelas },
+            { judul: 'Tanggal Masuk', nilai: (m) => m.tanggal },
+            { judul: 'Sekolah Asal', isi: 'kiri', nilai: (m) => m.sekolah },
+            { judul: 'Lampiran', rata: 'angka', nilai: (m) => m.jumlah_lampiran },
+            { judul: 'Status', di: 'tanda', html: (m) => lencana(m.status) },
+            {
+              judul: 'Aksi', rata: 'tengah', di: 'aksi',
+              html: (m) => `<div class="inline-flex items-center justify-center gap-1.5"><button type="button" data-aksi="buka" data-id="${esc(m.id)}" class="${KELAS.tombol} ${KELAS.kecil}">Buka Detail</button>${bisaTulis ? aksiIkon({ aksi: 'hapus', id: m.id, label: 'Hapus permanen ' + m.nama_siswa, d: IKON.hapus, bahaya: true }) : ''}</div>`,
+            },
+          ],
+          baris: hasil.daftar,
+          pilih: bisaTulis ? {
+            aktif: pilihan.aktif,
+            ada: (id) => pilihan.ada(String(id)),
+            semua: pilihan.semuaDipilih,
+            sebagian: pilihan.sebagian,
+            label: (m) => 'Pilih siswa masuk ' + m.nama_siswa,
+          } : null,
+          kosong: { ikon: IKON.info, judul: 'Belum ada data siswa masuk' },
+        })
+        + (bisaTulis ? barAksiBawah({ pilihan, satuan: SATUAN, sibuk }) : ''))
+    }
+
+    const terapkanHasil = (hasil) => {
+      hasilTerakhir = hasil
+      pilihan.setDaftar(hasil.daftar.map(idStr))
+      gambarIsi()
+    }
+    const muatIsi = () => sumber.muat(akar.querySelector('[data-isi]'), terapkanHasil)
+    const saringIsi = () => {
+      pilihan.selesai()
+      sumber.saring(akar.querySelector('[data-isi]'), terapkanHasil)
+    }
+
+    async function hapusSatu(id) {
+      const m = cari(id)
+      if (!m || !bisaTulis) return
+      const adaSiswa = m.status === 'Disetujui'
+      const ya = await dialogKonfirmasi({
+        judul: 'Hapus siswa masuk permanen?',
+        pesan: adaSiswa
+          ? 'Data siswa masuk ' + m.nama_siswa + ' beserta data siswa aktif, riwayat kelas, dan seluruh berkas lampirannya di Google Drive akan dihapus permanen. Data tidak dapat dikembalikan.'
+          : 'Data siswa masuk ' + m.nama_siswa + ' beserta seluruh berkas lampirannya di Google Drive akan dihapus permanen. Data tidak dapat dikembalikan.',
+        ya: 'Hapus permanen',
+        bahaya: true,
+      })
+      if (!ya || !akar.isConnected) return
+      try {
+        await panggilApi('mutasiHapus', { id: m.id })
+        window.dispatchEvent(new Event('notif-segarkan'))
+        tampilPesan({ jenis: 'sukses', teks: 'Data siswa masuk beserta berkas terkait berhasil dihapus' })
+        if (akar.isConnected) muatIsi()
+      } catch (err) {
+        tampilPesan({ jenis: 'galat', teks: err.message })
+      }
+    }
+
+    async function hapusTerpilih() {
+      const n = pilihan.jumlah
+      if (!n || sibuk || !bisaTulis) return
+      const ya = await dialogKonfirmasi({
+        judul: 'Hapus ' + n + ' siswa masuk permanen?',
+        pesan: n + ' data siswa masuk terpilih beserta data siswa aktif terkait, riwayat kelas, dan seluruh berkas lampirannya di Google Drive akan dihapus permanen. Data tidak dapat dikembalikan.',
+        ya: 'Hapus ' + n + ' data',
+        bahaya: true,
+      })
+      if (!ya || !akar.isConnected) return
+      sibuk = true
+      gambarIsi()
+      try {
+        const ids = pilihan.daftarId.map((id) => (cari(id) || {}).id).filter(Boolean)
+        const res = await panggilApi('mutasiBulkDestroy', { ids })
+        window.dispatchEvent(new Event('notif-segarkan'))
+        tampilPesan(ringkasanMassal(res, SATUAN))
+        pilihan.selesai()
+      } catch (err) {
+        tampilPesan({ jenis: 'galat', teks: err.message })
+      }
+      sibuk = false
+      if (akar.isConnected) muatIsi()
+    }
+
     pasangAksi(akar, {
       tambah: () => { if (bisaTulis) bukaForm('') },
       'impor-arsip': () => {
-        if (admin) bukaImporMutasiArsip({ onSelesai: () => { if (akar.isConnected) muatIsi(akar) } })
+        if (admin) bukaImporMutasiArsip({ onSelesai: () => { if (akar.isConnected) muatIsi() } })
       },
       buka: (id) => bukaDetail(id),
-      'muat-ulang': () => muatIsi(akar),
+      hapus: (id) => hapusSatu(id),
+      'mulai-pilih': () => { pilihan.mulai(); gambarIsi() },
+      'selesai-pilih': () => { pilihan.selesai(); gambarIsi() },
+      'pilih-semua': () => { pilihan.balikSemua(); gambarIsi() },
+      pilih: (id) => { pilihan.balik(id); gambarIsi() },
+      'hapus-terpilih': hapusTerpilih,
+      'muat-ulang': () => muatIsi(),
     })
-    pasangFilter(akar.querySelector('[data-filter]'), filter, () => saringIsi(akar))
-    muatIsi(akar)
+    pasangFilter(akar.querySelector('[data-filter]'), filter, saringIsi)
+    muatIsi()
 
     if (!kelasAda) {
       panggilApi('kelasDaftar').then((k) => {

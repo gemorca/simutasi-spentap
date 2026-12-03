@@ -271,7 +271,7 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
     const bisaUbah = !hanyaBaca && (m.status === 'Draft' || m.status === 'Ditolak')
     const arsip = m.sumber === 'arsip'
     const bisaLengkapi = !hanyaBaca && arsip
-    const bisaHapus = !hanyaBaca && bisaHapusMutasi && (m.status !== 'Disetujui' || arsip)
+    const bisaHapus = !hanyaBaca && bisaHapusMutasi
     const tampilPutusan = bisaPutuskan && m.status === 'Diajukan'
     const tampilBatal = bisaBatalkan && m.status === 'Disetujui' && !arsip
     const tampilSurat = m.status === 'Disetujui' && !arsip
@@ -508,18 +508,21 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
   }
 
   async function hapusMutasi() {
+    const m = detail.mutasi
+    const adaSiswa = m.status === 'Disetujui' || Boolean(m.siswa_id)
     const ya = await dialogKonfirmasi({
       judul: 'Hapus permanen?',
-      pesan: detail.mutasi.sumber === 'arsip'
-        ? 'Mutasi arsip ini akan dihapus permanen dari laporan masuk. Data siswa di menu Siswa tidak ikut terhapus.'
-        : 'Mutasi ini beserta lampirannya akan dihapus permanen. Data tidak dapat dikembalikan.',
+      pesan: adaSiswa
+        ? 'Data siswa masuk ' + m.nama_siswa + ' beserta data siswa aktif, riwayat kelas, dan seluruh berkas lampirannya di Google Drive akan dihapus permanen. Data tidak dapat dikembalikan.'
+        : 'Data siswa masuk ' + m.nama_siswa + ' beserta seluruh berkas lampirannya di Google Drive akan dihapus permanen. Data tidak dapat dikembalikan.',
       ya: 'Hapus permanen',
       bahaya: true,
     })
     if (!ya || !akar.isConnected) return
     try {
-      await panggilApi('mutasiHapus', { id: detail.mutasi.id })
-      tampilPesan({ jenis: 'sukses', teks: 'Data siswa masuk berhasil dihapus' })
+      await panggilApi('mutasiHapus', { id: m.id })
+      window.dispatchEvent(new Event('notif-segarkan'))
+      tampilPesan({ jenis: 'sukses', teks: 'Data siswa masuk beserta berkas terkait berhasil dihapus' })
       keluar()
     } catch (err) {
       tampilPesan({ jenis: 'galat', teks: err.message })
