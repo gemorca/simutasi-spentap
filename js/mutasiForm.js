@@ -175,8 +175,12 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
       }
     const seksi = (judulSeksi, isi) => `<fieldset class="mb-6 rounded-2xl border border-slate-200 bg-white p-6 shadow-sm">
       <legend class="px-3 text-sm font-bold text-blue-600 bg-blue-50 border border-blue-100 rounded-lg py-1">${judulSeksi}</legend><div class="mt-4 grid gap-5 sm:grid-cols-2">${isi}</div></fieldset>`
+    const daftarKelas = kelas.some((k) => 'aktif_ta' in k)
+      ? kelas.filter((k) => k.aktif_ta || String(k.id) === String(n.kelas_id))
+      : kelas
+    const bedaTa = new Set(daftarKelas.map((x) => String(x.tahun_ajaran))).size > 1
     const kelasPilihan = [{ nilai: '', label: nk('kelas_id') ? 'Memuat...' : '(pilih kelas)' }]
-      .concat(kelas.map((k) => ({ nilai: k.id, label: k.nama_kelas + ' - ' + k.tahun_ajaran + ' (sisa ' + k.sisa + ')' })))
+      .concat(daftarKelas.map((k) => ({ nilai: k.id, label: k.nama_kelas + (bedaTa ? ' - ' + k.tahun_ajaran : '') + ' (sisa ' + k.sisa + ')' })))
 
     akar.innerHTML = judul(Boolean(m)) + `<form novalidate>
       ${seksi('1. Data Pribadi Siswa', `

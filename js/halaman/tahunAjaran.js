@@ -106,7 +106,7 @@ function kartuStatus(p) {
       <strong class="text-base font-bold text-slate-900">${p.tahun_ajaran ? 'Tahun ajaran ' + esc(p.tahun_ajaran) : 'Tahun ajaran'}${esc(semester)}</strong>
     </div>
     ${uraian ? `<p class="mt-2 text-sm font-medium text-slate-600">${uraian}</p>` : ''}
-    ${p.tahun_ajaran_aktif ? `<p class="mt-2 text-xs font-semibold text-slate-500">Data siswa dan kelas saat ini berada di tahun ajaran ${esc(p.tahun_ajaran_aktif)}.</p>` : ''}
+    ${p.tahun_ajaran_aktif ? `<p class="mt-2 text-xs font-semibold text-slate-500">Data siswa dan kelas saat ini berada di tahun ajaran ${esc(p.tahun_ajaran_aktif)}. Perpindahan Semester Ganjil ke Genap berjalan otomatis sesuai tanggal; Naikkan Kelas hanya dijalankan saat berganti tahun ajaran.</p>` : ''}
   </section>`
 }
 

@@ -64,14 +64,31 @@ export function render(wadah, pengguna) {
       : '',
   })
 
+  function kelasUntukForm(idTetap = '') {
+    if (!kelas.some((k) => 'aktif_ta' in k)) return kelas
+    return kelas.filter((k) => k.aktif_ta || String(k.id) === String(idTetap))
+  }
+
+  function labelOpsiKelas(k, daftarOpsi) {
+    const bedaTa = new Set(daftarOpsi.map((x) => String(x.tahun_ajaran))).size > 1
+    return k.nama_kelas + (bedaTa ? ' - ' + k.tahun_ajaran : '')
+  }
+
+  function opsiFilterKelas() {
+    const dipakaiSiswa = new Set((semuaSiswa || []).map((s) => String(s.kelas_id)))
+    const daftarOpsi = kelas.some((k) => 'aktif_ta' in k)
+      ? kelas.filter((k) => k.aktif_ta || dipakaiSiswa.has(String(k.id)) || String(k.id) === String(filter.kelas_id))
+      : kelas
+    return '<option value="">Semua kelas</option>' + daftarOpsi.map((k) =>
+      `<option value="${esc(k.id)}"${String(k.id) === String(filter.kelas_id) ? ' selected' : ''}>${esc(labelOpsiKelas(k, daftarOpsi))}</option>`).join('')
+  }
+
   function formFilter() {
-    const opsi = kelas.map((k) =>
-      `<option value="${esc(k.id)}"${String(k.id) === String(filter.kelas_id) ? ' selected' : ''}>${esc(k.nama_kelas + ' - ' + k.tahun_ajaran)}</option>`).join('')
     return `<form data-filter role="search" class="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <label class="flt-cari grid min-w-[12rem] flex-1 gap-1.5 text-sm font-semibold text-slate-800">Cari siswa
         <input name="q" value="${esc(filter.q)}" placeholder="Nama atau NISN/NIS" autocomplete="off" class="${KELAS.input} font-normal"></label>
       <label class="flt-lain grid gap-1.5 text-sm font-semibold text-slate-800">Filter Kelas
-        <select name="kelas_id" class="${KELAS.kontrol} font-normal"><option value="">Semua kelas</option>${opsi}</select></label></form>`
+        <select name="kelas_id" class="${KELAS.kontrol} font-normal">${opsiFilterKelas()}</select></label></form>`
   }
 
   function gambarIsi() {
@@ -145,6 +162,8 @@ export function render(wadah, pengguna) {
     try {
       await muatData()
       if (id !== layar || saya !== urutanCari || !wadah.isConnected) return
+      const selKelas = wadah.querySelector('[data-filter] [name="kelas_id"]')
+      if (selKelas) selKelas.innerHTML = opsiFilterKelas()
       saring()
       gambarIsi()
     } catch (err) {
@@ -378,10 +397,13 @@ export function render(wadah, pengguna) {
           label: 'Jenis kelamin', nama: 'jenis_kelamin', nilai: n.jenis_kelamin, wajib: true, placeholder: 'Pilih jenis kelamin',
           pilihan: [{ nilai: 'L', label: 'Laki-laki' }, { nilai: 'P', label: 'Perempuan' }],
         })}
-        ${medan({
-          label: 'Kelas', nama: 'kelas_id', nilai: n.kelas_id, wajib: true, placeholder: 'Pilih kelas',
-          pilihan: kelas.map((k) => ({ nilai: k.id, label: k.nama_kelas + ' - ' + k.tahun_ajaran + ' (sisa ' + k.sisa + ')' })),
-        })}
+        ${medan((() => {
+          const daftarOpsi = kelasUntukForm(ubah ? n.kelas_id : '')
+          return {
+            label: 'Kelas', nama: 'kelas_id', nilai: n.kelas_id, wajib: true, placeholder: 'Pilih kelas',
+            pilihan: daftarOpsi.map((k) => ({ nilai: k.id, label: labelOpsiKelas(k, daftarOpsi) + ' (sisa ' + k.sisa + ')' })),
+          }
+        })())}
         ${medan({ label: 'Tempat lahir', nama: 'tempat_lahir', nilai: n.tempat_lahir, placeholder: 'Contoh: Manado', atribut: { autocomplete: 'off' } })}
         ${medan({ label: 'Tanggal lahir', nama: 'tanggal_lahir', nilai: n.tanggal_lahir, tipe: 'date' })}
         ${medan({ label: 'Alamat', nama: 'alamat', nilai: n.alamat, tipe: 'textarea', baris: 3, penuh: true, catatan: 'Boleh dikosongkan. Maksimal 300 karakter.', placeholder: menunggu ? 'Memuat...' : 'Alamat lengkap siswa', nonaktif: menunggu, atribut: { maxlength: 300 } })}

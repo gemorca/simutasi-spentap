@@ -29,6 +29,8 @@ export function render(wadah, pengguna) {
   let sibuk = false
   let layar = 0
   let urutan = 0
+  const taAktifAwal = () => String(pengguna?.periode?.tahun_ajaran_aktif || '')
+  let tahunAwalDipasang = false
   const filter = { q: '', tingkat: '', tahun: '' }
   const pilihan = pilihanMassal()
 
@@ -66,6 +68,13 @@ export function render(wadah, pengguna) {
   }
 
   function segarkanOpsi() {
+    if (!tahunAwalDipasang && daftar.length) {
+      tahunAwalDipasang = true
+      const ta = taAktifAwal() || (daftar.find((k) => k.aktif_ta) || {}).tahun_ajaran || ''
+      if (!filter.tahun && ta && daftar.some((k) => String(k.tahun_ajaran) === String(ta))) {
+        filter.tahun = String(ta)
+      }
+    }
     const form = wadah.querySelector('[data-filter]')
     if (!form) return
     const adaTingkat = daftar.some((k) => String(uraiKelas(k.nama_kelas).tingkat) === String(filter.tingkat))
@@ -222,9 +231,10 @@ export function render(wadah, pengguna) {
   function tampilForm(k) {
     const saya = ++layar
     const ubah = Boolean(k)
+    const taBawaan = filter.tahun || taAktifAwal() || (daftar.find((x) => x.aktif_ta) || {}).tahun_ajaran || ''
     const nilai = ubah
       ? { nama_kelas: k.nama_kelas, tahun_ajaran: k.tahun_ajaran, kuota: k.kuota, wali_kelas: k.wali_kelas }
-      : { nama_kelas: '', tahun_ajaran: '', kuota: '', wali_kelas: '' }
+      : { nama_kelas: '', tahun_ajaran: taBawaan, kuota: '', wali_kelas: '' }
 
     wadah.innerHTML = judulHalaman({
       judul: ubah ? 'Ubah Data Kelas' : 'Tambah Kelas Baru',

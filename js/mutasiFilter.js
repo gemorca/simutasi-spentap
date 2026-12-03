@@ -1,8 +1,22 @@
 import { esc, KELAS, tunda } from './ui.js'
 
 export function opsiKelas(kelas, nilai) {
-  return '<option value="">Semua kelas</option>' + kelas.map((k) =>
-    `<option value="${esc(k.id)}"${String(k.id) === String(nilai) ? ' selected' : ''}>${esc(k.nama_kelas + ' - ' + k.tahun_ajaran)}</option>`).join('')
+  const butir = (k, denganTa) =>
+    `<option value="${esc(k.id)}"${String(k.id) === String(nilai) ? ' selected' : ''}>${esc(k.nama_kelas + (denganTa ? ' - ' + k.tahun_ajaran : ''))}</option>`
+  if (!kelas.some((k) => 'aktif_ta' in k)) {
+    return '<option value="">Semua kelas</option>' + kelas.map((k) => butir(k, true)).join('')
+  }
+  const aktif = kelas.filter((k) => k.aktif_ta)
+  const lama = kelas.filter((k) => !k.aktif_ta)
+  if (aktif.length && lama.length) {
+    return '<option value="">Semua kelas</option>'
+      + `<optgroup label="Tahun ajaran aktif (${esc(aktif[0].tahun_ajaran)})">${aktif.map((k) => butir(k, false)).join('')}</optgroup>`
+      + `<optgroup label="Tahun ajaran lainnya">${lama.map((k) => butir(k, true)).join('')}</optgroup>`
+  }
+  if (aktif.length) {
+    return '<option value="">Semua kelas</option>' + aktif.map((k) => butir(k, false)).join('')
+  }
+  return '<option value="">Semua kelas</option>' + kelas.map((k) => butir(k, true)).join('')
 }
 
 export function formFilterMutasi(filter, kelas, opsiStatus, denganTanggal = true) {
