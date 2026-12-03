@@ -25,6 +25,7 @@ export const IKON = {
   centang: 'M20 6 9 17l-5-5',
   tutup: 'M18 6 6 18M6 6l12 12',
   info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 8v4M12 16h.01',
+  unduh: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
 }
 
 export function spinner(kelas = 'h-4 w-4') {

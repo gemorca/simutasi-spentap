@@ -1,8 +1,8 @@
 import { panggilApi } from './api.js'
 import { unduhPdfSurat } from './pdf.js'
-import { fileKeBase64, base64KeUrl, persen, kompresGambar } from './util.js'
+import { fileKeBase64, base64KeBytes, bersihNamaFile, unduhBlob, unduhUrl, buatZip, persen, kompresGambar } from './util.js'
 import {
-  esc, KELAS, spinner, barProgres, namaJenisKelamin, memuat, judulHalaman, lencana, banner, galatMuat, isiUlang, pasangAksi,
+  esc, KELAS, IKON, ikon, spinner, barProgres, namaJenisKelamin, memuat, judulHalaman, lencana, banner, galatMuat, isiUlang, pasangAksi,
   dialogKonfirmasi, dialogTanya, tampilPesan,
 } from './ui.js'
 
@@ -32,6 +32,38 @@ const KOTAK_STATUS = {
 
 const KUNCI_TERBUKA = 'sim_mutasi_terbuka'
 let sudahPulih = false
+
+function siapSurat(m) {
+  return Boolean(m && m.nama_siswa && m.jenis_kelamin && m.tempat_lahir && m.tanggal_lahir
+    && m.alamat && m.sekolah && m.tanggal && m.kelas_id)
+}
+
+function ekstensiFile(nama) {
+  const m = /\.([a-z0-9]{1,8})$/i.exec(String(nama || '').trim())
+  return m ? '.' + m[1].toLowerCase() : ''
+}
+
+function namaUnduhLampiran(m, l) {
+  const siswa = bersihNamaFile(m.nama_siswa) || 'Siswa'
+  const jenis = bersihNamaFile(l.jenis_dokumen) || 'Lampiran'
+  const asli = bersihNamaFile(l.nama_file) || 'berkas'
+  if (l.jenis_dokumen === 'Lainnya') return `${siswa} - ${asli}`
+  return `${siswa} - ${jenis}${ekstensiFile(asli)}`
+}
+
+function namaUnikZip(calon, terpakai) {
+  if (!terpakai.has(calon.toLowerCase())) {
+    terpakai.add(calon.toLowerCase())
+    return calon
+  }
+  const ext = ekstensiFile(calon)
+  const dasar = ext ? calon.slice(0, -ext.length) : calon
+  let n = 2
+  while (terpakai.has(`${dasar} (${n})${ext}`.toLowerCase())) n++
+  const hasil = `${dasar} (${n})${ext}`
+  terpakai.add(hasil.toLowerCase())
+  return hasil
+}
 
 export function pulihkanTerbuka(pemilik) {
   if (sudahPulih) return null
@@ -63,16 +95,33 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
   let semuaRiwayat = false
   let fotoUrl = { id: '', url: '' }
   let fotoMemuat = ''
+  const berkasMemori = new Map()
 
   const simpan = () => { if (pemilik) tulisTerbuka(pemilik, id, tab) }
-  const keluar = () => { hapusTerbuka(); onKembali() }
+  const keluar = () => {
+    if (fotoUrl.url) { URL.revokeObjectURL(fotoUrl.url); fotoUrl = { id: '', url: '' } }
+    berkasMemori.clear()
+    hapusTerbuka()
+    onKembali()
+  }
   simpan()
 
   const tombolKembali = `<p class="mb-4"><button type="button" data-aksi="kembali" class="${KELAS.tombol}">Kembali ke daftar</button></p>`
 
+  async function ambilIsiLampiran(idLampiran) {
+    const kunci = String(idLampiran)
+    if (berkasMemori.has(kunci)) return berkasMemori.get(kunci)
+    const data = await panggilApi('lampiranAmbil', { id: idLampiran })
+    const entri = { bytes: base64KeBytes(data.base64), mime: data.mime, nama_file: data.nama_file }
+    berkasMemori.set(kunci, entri)
+    return entri
+  }
+
   const ambil = async () => {
     const [d, r] = await Promise.all([panggilApi('mutasiDetail', { id }), panggilApi('mutasiRiwayat', { id })])
     if (!akar.isConnected) return false
+    const idAktif = new Set(d.lampiran.map((x) => String(x.id)))
+    for (const k of berkasMemori.keys()) { if (!idAktif.has(k)) berkasMemori.delete(k) }
     detail = d
     riwayat = r
     return true
@@ -126,7 +175,13 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
       if (m.diajukan_oleh) baris += `<p class="mt-1">Diajukan oleh ${esc(m.diajukan_oleh)} (${esc(m.tanggal_diajukan)})</p>`
     } else if (m.status === 'Disetujui' && m.sumber === 'arsip') {
       judul = 'Data arsip (diimpor Admin)' + (m.tanggal_persetujuan ? ' (' + m.tanggal_persetujuan + ')' : '')
-      baris += '<p class="mt-1">Dicatat dari data manual lama. Biodata dan lampiran dapat dilengkapi kapan saja. Tanpa surat keterangan di sistem.</p>'
+      if (siapSurat(m)) {
+        baris += m.nomor_surat
+          ? `<p class="mt-1">Nomor surat: <strong>${esc(m.nomor_surat)}</strong> &middot; ${m.tanggal_terbit ? 'diterbitkan ' + esc(m.tanggal_terbit) : 'belum diterbitkan (nomor masih bisa diubah)'}</p>`
+          : '<p class="mt-1">Biodata lengkap. Nomor surat belum diisi, ketik saat mencetak surat keterangan.</p>'
+      } else {
+        baris += '<p class="mt-1">Dicatat dari data manual lama. Klik <strong>Lengkapi data</strong> agar Surat Keterangan dapat diterbitkan dan dicetak.</p>'
+      }
     } else if (m.status === 'Disetujui') {
       judul = 'Disetujui' + oleh + tgl
       baris += m.nomor_surat
@@ -157,10 +212,10 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
     if (!f || fotoUrl.id === f.id || fotoMemuat === f.id) return
     fotoMemuat = f.id
     try {
-      const data = await panggilApi('lampiranAmbil', { id: f.id })
+      const data = await ambilIsiLampiran(f.id)
       if (!akar.isConnected) return
       if (fotoUrl.url) URL.revokeObjectURL(fotoUrl.url)
-      fotoUrl = { id: f.id, url: base64KeUrl(data.mime, data.base64) }
+      fotoUrl = { id: f.id, url: URL.createObjectURL(new Blob([data.bytes], { type: data.mime })) }
       const el = akar.querySelector('[data-foto]')
       if (el) el.innerHTML = isiFoto(detail.mutasi)
     } catch (err) {
@@ -237,10 +292,11 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
           <div class="mb-3 flex items-center justify-between gap-2"><span class="font-bold text-slate-900">${esc(jd)}</span>
             ${wajibIni && !arsip ? lencana(files.length ? 'Disetujui' : 'Ditolak', files.length ? 'Lengkap' : 'Belum') : '<span class="text-xs font-semibold text-slate-400 bg-slate-100 px-2 py-0.5 rounded">Opsional</span>'}</div>
           ${files.length === 0 ? '<p class="text-sm font-medium text-slate-400">Belum ada file terunggah</p>' : ''}
-          ${files.map((l) => `<div class="flex min-w-0 items-center justify-between gap-2 border-t border-slate-100 py-1.5 text-sm">
+          ${files.map((l) => `<div class="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-slate-100 py-2 text-sm">
             <span class="min-w-0 flex-1 truncate font-semibold text-slate-700" title="${esc(l.nama_file)}">${esc(l.nama_file)}</span>
-            <span class="flex shrink-0 gap-1.5">
-              <button type="button" data-aksi="lihat" data-id="${esc(l.id)}" class="${KELAS.tombol} ${KELAS.kecil}">Lihat File</button>
+            <span class="flex shrink-0 flex-wrap gap-1.5">
+              <button type="button" data-aksi="lihat" data-id="${esc(l.id)}" class="${KELAS.tombol} ${KELAS.kecil}">Lihat</button>
+              <button type="button" data-aksi="unduh-lampiran" data-id="${esc(l.id)}" data-sibuk aria-label="${esc('Unduh ' + l.nama_file)}" class="${KELAS.tombol} ${KELAS.kecil}"${sibuk ? ' disabled' : ''}>${ikon(IKON.unduh, 'h-3.5 w-3.5')}<span>Unduh</span></button>
               ${bisaUbah && bisaHapusMutasi ? `<button type="button" data-aksi="hapus-lampiran" data-id="${esc(l.id)}" data-sibuk class="${KELAS.tombol} ${KELAS.kecil} text-rose-600 hover:bg-rose-50 border-rose-200"${sibuk ? ' disabled' : ''}>Hapus</button>` : ''}
             </span></div>`).join('')}
         </div>
@@ -248,8 +304,15 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
           ${esc(files.length ? 'Unggah file lain' : 'Unggah ' + jd)}
           <input type="file" data-jenis="${esc(jd)}" class="sr-only" accept="${jd === FOTO ? '.jpg,.jpeg,.png' : '.pdf,.jpg,.jpeg,.png'}" data-sibuk${sibuk ? ' disabled' : ''}></label>` : ''}</li>`
     }).join('')
+    const tombolSemua = lampiran.length > 0
+      ? `<button type="button" data-aksi="unduh-semua" data-sibuk class="${KELAS.tombol} ${KELAS.kecil} shrink-0"${sibuk ? ' disabled' : ''}>${ikon(IKON.unduh, 'h-4 w-4')}<span>Unduh Semua (.zip)</span></button>`
+      : ''
     return `<div role="tabpanel" id="panel-lampiran" aria-labelledby="tab-lampiran">
-      <p class="mb-4 text-sm font-medium text-slate-500">${arsip ? 'Data arsip: lampiran bersifat opsional, boleh dilengkapi bertahap. ' : `<strong class="text-slate-900 font-bold">${lengkap} dari ${wajib.length}</strong> dokumen wajib lengkap. `}Format PDF, JPG, atau PNG, maksimal ${esc(maksMb)} MB per file.${wajib.includes(FOTO) ? ' Pas Foto hanya JPG atau PNG.' : ''}</p>
+      <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <p class="text-sm font-medium text-slate-500">${arsip ? 'Data arsip: lampiran bersifat opsional, boleh dilengkapi bertahap. ' : `<strong class="text-slate-900 font-bold">${lengkap} dari ${wajib.length}</strong> dokumen wajib lengkap. `}Format PDF, JPG, atau PNG, maksimal ${esc(maksMb)} MB per file.${wajib.includes(FOTO) ? ' Pas Foto hanya JPG atau PNG.' : ''}</p>
+        ${tombolSemua}
+      </div>
+      <div data-progres-unduh></div>
       <ul class="grid min-w-0 grid-cols-1 gap-5 md:grid-cols-2">${daftar}</ul></div>`
   }
 
@@ -270,17 +333,18 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
     const { mutasi: m, lampiran, wajib, peringatan } = detail
     const bisaUbah = !hanyaBaca && (m.status === 'Draft' || m.status === 'Ditolak')
     const arsip = m.sumber === 'arsip'
+    const lengkapSurat = siapSurat(m)
     const bisaLengkapi = !hanyaBaca && arsip
     const bisaHapus = !hanyaBaca && bisaHapusMutasi
     const tampilPutusan = bisaPutuskan && m.status === 'Diajukan'
     const tampilBatal = bisaBatalkan && m.status === 'Disetujui' && !arsip
-    const tampilSurat = m.status === 'Disetujui' && !arsip
+    const tampilSurat = m.status === 'Disetujui' && (!arsip || lengkapSurat)
     const bisaNomor = tampilSurat && bisaUbahNomor && !m.tanggal_terbit && Boolean(m.nomor_surat)
     const lengkap = wajib.filter((jd) => lampiran.some((l) => l.jenis_dokumen === jd)).length
 
     const aksiJudul = [
       bisaUbah ? tombol('ubah', 'Ubah data') : '',
-      bisaLengkapi ? tombol('ubah', 'Lengkapi data', KELAS.utama + ' mut-utama') : '',
+      bisaLengkapi ? tombol('ubah', lengkapSurat ? 'Ubah data' : 'Lengkapi data', lengkapSurat ? KELAS.tombol : KELAS.utama + ' mut-utama') : '',
       bisaUbah ? tombol('ajukan', m.status === 'Ditolak' ? 'Ajukan ulang' : 'Ajukan ke Kepala Sekolah', KELAS.utama + ' mut-utama') : '',
       bisaNomor ? tombol('ubah-nomor', 'Ubah nomor surat') : '',
       tampilSurat ? tombol('cetak-surat', 'Cetak Surat Keterangan', KELAS.utama + ' mut-utama') : '',
@@ -384,6 +448,64 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
     }
   }
 
+  async function unduhSatu(idLampiran) {
+    const l = detail.lampiran.find((x) => String(x.id) === String(idLampiran))
+    if (!l) return
+    try {
+      const data = await ambilIsiLampiran(l.id)
+      if (!akar.isConnected) return
+      const nama = namaUnduhLampiran(detail.mutasi, l)
+      unduhBlob(new Blob([data.bytes], { type: data.mime }), nama)
+    } catch (err) {
+      tampilPesan({ jenis: 'galat', teks: err.message })
+    }
+  }
+
+  async function unduhSemuaZip() {
+    const daftar = detail.lampiran
+    if (!daftar.length || sibuk) return
+    setSibuk(true)
+    const wadahBar = akar.querySelector('[data-progres-unduh]')
+    if (wadahBar) wadahBar.className = 'mb-4'
+    const bar = wadahBar ? barProgres(wadahBar, 'Menyiapkan berkas...') : null
+    try {
+      const terpakai = new Set()
+      const isiZip = []
+      for (let i = 0; i < daftar.length; i++) {
+        const l = daftar[i]
+        if (bar) bar.naik(Math.round((i / daftar.length) * 85) + 5, `Mengambil berkas ${i + 1} dari ${daftar.length} (${l.jenis_dokumen})...`)
+        const data = await ambilIsiLampiran(l.id)
+        if (!akar.isConnected) return
+        const asli = bersihNamaFile(l.nama_file) || 'berkas'
+        const jenis = bersihNamaFile(l.jenis_dokumen) || 'Lampiran'
+        const calon = l.jenis_dokumen === 'Lainnya'
+          ? `Lainnya - ${asli}`
+          : `${jenis}${ekstensiFile(asli)}`
+        isiZip.push({ nama: namaUnikZip(calon, terpakai), bytes: data.bytes })
+      }
+      if (bar) bar.naik(95, 'Mengemas file ZIP...')
+      const blobZip = buatZip(isiZip)
+      const siswa = bersihNamaFile(detail.mutasi.nama_siswa) || 'Siswa'
+      const namaZip = `Lampiran Mutasi - ${siswa}.zip`
+      unduhBlob(blobZip, namaZip)
+      if (bar) {
+        bar.selesai('Berhasil mengunduh ' + daftar.length + ' berkas')
+        await new Promise((r) => setTimeout(r, 900))
+      }
+      tampilPesan({ jenis: 'sukses', teks: 'Semua lampiran berhasil diunduh: ' + namaZip })
+    } catch (err) {
+      if (bar) {
+        bar.galat('Gagal mengunduh lampiran')
+        await new Promise((r) => setTimeout(r, 1800))
+      }
+      tampilPesan({ jenis: 'galat', teks: err.message })
+    } finally {
+      if (bar) bar.hapus()
+      if (wadahBar) wadahBar.className = ''
+      if (akar.isConnected) setSibuk(false)
+    }
+  }
+
   function lihat(idLampiran) {
     const berkas = detail.lampiran
     if (!berkas.some((l) => String(l.id) === String(idLampiran))) return
@@ -396,7 +518,8 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
       <header class="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-3">
         <div class="min-w-0"><h2 data-judul class="truncate text-base font-bold text-slate-900"></h2>
           <p data-sub class="truncate text-xs font-medium text-slate-500"></p></div>
-        <div class="flex shrink-0 gap-2">
+        <div class="flex shrink-0 flex-wrap gap-2">
+          <button type="button" data-unduh class="${KELAS.tombol} ${KELAS.kecil}" disabled>${ikon(IKON.unduh, 'h-3.5 w-3.5')}<span>Unduh</span></button>
           <button type="button" data-tab-baru class="${KELAS.tombol} ${KELAS.kecil}" disabled>Buka di tab baru</button>
           <button type="button" data-tutup class="${KELAS.tombol} ${KELAS.kecil}" aria-label="Tutup penampil">Tutup</button></div>
       </header>
@@ -415,10 +538,12 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
     document.body.appendChild(d)
 
     const area = d.querySelector('[data-area]')
+    const tombolUnduh = d.querySelector('[data-unduh]')
     const tombolBaru = d.querySelector('[data-tab-baru]')
     const blobs = new Map()
     let urutan = 0
     let aktifUrl = ''
+    let aktifBerkas = null
     const bisaIframePdf = () => window.matchMedia('(min-width: 768px) and (pointer: fine)').matches
 
     async function tampil(id) {
@@ -428,19 +553,23 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
       d.querySelectorAll('[data-file]').forEach((b) => b.setAttribute('aria-current', String(b.dataset.file === String(id))))
       d.querySelector('[data-judul]').textContent = l.jenis_dokumen
       d.querySelector('[data-sub]').textContent = l.nama_file
+      tombolUnduh.disabled = true
       tombolBaru.disabled = true
       aktifUrl = ''
+      aktifBerkas = null
       area.innerHTML = `<div role="status" class="flex items-center gap-2 text-sm font-semibold text-slate-600">${spinner('h-5 w-5')}<span>Memuat berkas...</span></div>`
       try {
         let b = blobs.get(String(id))
         if (!b) {
-          const data = await panggilApi('lampiranAmbil', { id: l.id })
-          b = { url: base64KeUrl(data.mime, data.base64), mime: data.mime }
+          const data = await ambilIsiLampiran(l.id)
+          b = { url: URL.createObjectURL(new Blob([data.bytes], { type: data.mime })), mime: data.mime }
           if (!d.isConnected) { URL.revokeObjectURL(b.url); return }
           blobs.set(String(id), b)
         }
         if (saya !== urutan) return
         aktifUrl = b.url
+        aktifBerkas = l
+        tombolUnduh.disabled = false
         tombolBaru.disabled = false
         if (/^image\//.test(b.mime)) {
           area.innerHTML = `<img src="${esc(b.url)}" alt="${esc(l.jenis_dokumen + ' ' + m.nama_siswa)}" class="max-h-full max-w-full object-contain">`
@@ -448,8 +577,11 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
           area.innerHTML = `<iframe src="${esc(b.url)}" title="${esc(l.nama_file)}" class="h-full w-full border-0 bg-white"></iframe>`
         } else {
           area.innerHTML = `<div class="grid max-w-xs justify-items-center gap-3 p-6 text-center">
-            <p class="text-sm font-medium text-slate-600">PDF tidak ditampilkan di perangkat ini. Buka di tab baru untuk membacanya.</p>
-            <button type="button" data-tab-baru-isi class="${KELAS.utama}">Buka di tab baru</button></div>`
+            <p class="text-sm font-medium text-slate-600">PDF tidak ditampilkan di perangkat ini. Unduh atau buka di tab baru untuk membacanya.</p>
+            <div class="flex flex-wrap justify-center gap-2">
+              <button type="button" data-unduh-isi class="${KELAS.utama}">${ikon(IKON.unduh, 'h-4 w-4')}<span>Unduh PDF</span></button>
+              <button type="button" data-tab-baru-isi class="${KELAS.tombol}">Buka di tab baru</button>
+            </div></div>`
         }
       } catch (err) {
         if (saya !== urutan || !d.isConnected) return
@@ -460,10 +592,12 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
     }
 
     const bukaTabBaru = () => { if (aktifUrl) window.open(aktifUrl, '_blank', 'noopener') }
+    const unduhAktif = () => { if (aktifUrl && aktifBerkas) unduhUrl(aktifUrl, namaUnduhLampiran(m, aktifBerkas)) }
     d.addEventListener('click', (e) => {
       const t = e.target
       if (!t.closest) return
       if (t.closest('[data-tutup]')) d.close()
+      else if (t.closest('[data-unduh], [data-unduh-isi]')) unduhAktif()
       else if (t.closest('[data-tab-baru], [data-tab-baru-isi]')) bukaTabBaru()
       else if (t.closest('[data-ulang]')) tampil(t.closest('[data-ulang]').dataset.ulang)
       else if (t.closest('[data-file]')) tampil(t.closest('[data-file]').dataset.file)
@@ -656,6 +790,8 @@ export function renderDetail(wadah, { id, pemilik = '', tabAwal = 'data', hanyaB
     setujui,
     tolak,
     lihat,
+    'unduh-lampiran': unduhSatu,
+    'unduh-semua': unduhSemuaZip,
     'hapus-lampiran': hapusLampiran,
     'hapus-mutasi': (_, el) => { tutupMenu(el); return hapusMutasi() },
     tab: (idTab) => { tab = idTab; simpan(); gambar() },

@@ -51,7 +51,7 @@ async function unduhTemplate() {
         ['6. Siswa dicocokkan dengan menu Siswa lewat NISN/NIS, atau nama + kelas bila NISN kosong. Cocok = ditautkan. Tidak cocok = siswa aktif baru dibuat.'],
         ['7. Impor Siswa dulu bila daftar siswa belum masuk, supaya tidak ada siswa ganda.'],
         ['8. Maksimal ' + MAKS_BARIS + ' baris per impor. Baris yang salah dilewati, sisanya tetap diimpor.'],
-        ['9. Hasil: mutasi langsung berstatus Disetujui, bertanda Arsip, tanpa lampiran dan tanpa surat keterangan.'],
+        ['9. Hasil: mutasi langsung berstatus Disetujui dan bertanda Arsip. Biodata, lampiran, dan cetak surat keterangan dapat dilengkapi dari halaman detail.'],
       ],
       lebar: [110],
     },
@@ -116,7 +116,7 @@ export function bukaImporMutasiArsip({ onSelesai } = {}) {
 
   function htmlPilih() {
     return `<div class="mt-5 grid gap-4">
-      <div role="note" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900"><strong class="block font-bold">Khusus data arsip</strong>Mutasi langsung berstatus Disetujui, tanpa lampiran dan tanpa surat keterangan. Impor Siswa dulu bila daftar siswa belum ada. Pakai hanya untuk siswa pindahan masa pencatatan manual.</div>
+      <div role="note" class="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm font-medium text-amber-900"><strong class="block font-bold">Khusus data arsip</strong>Mutasi langsung berstatus Disetujui tanpa perlu pengajuan ulang. Biodata, lampiran, dan cetak surat keterangan dapat dilengkapi dari halaman detail siswa. Impor Siswa dulu bila daftar siswa belum ada.</div>
       <div class="rounded-2xl border border-slate-200 bg-slate-50 p-4">
         <p class="text-sm font-bold text-slate-900">Langkah 1. Unduh template</p>
         <p class="mt-1 text-sm text-slate-600">Isi data mutasi arsip memakai template agar kolom sesuai.</p>

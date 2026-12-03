@@ -1,4 +1,4 @@
-const VERSI = 'sim-mutasi-v13'
+const VERSI = 'sim-mutasi-v14'
 const INTI = [
   './',
   'index.html',

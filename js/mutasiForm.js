@@ -5,7 +5,8 @@ import {
 import { periksa, wajib } from './validasi.js'
 
 const KOLOM = ['nama_siswa', 'nisn_nis', 'jenis_kelamin', 'tempat_lahir', 'tanggal_lahir', 'kelas_id', 'tanggal', 'sekolah', 'alamat', 'alasan', 'catatan']
-const TEKS_SIMPAN = 'Simpan sebagai Draft'
+const TEKS_SIMPAN_DRAFT = 'Simpan sebagai Draft'
+const TEKS_SIMPAN_ARSIP = 'Simpan Perubahan'
 const KUNCI_DETAIL = ['jenis_kelamin', 'tempat_lahir', 'tanggal_lahir', 'alamat', 'alasan', 'catatan']
 const PLACEHOLDER = {
   tempat_lahir: 'Contoh: Gorontalo',
@@ -76,14 +77,19 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
   wadah.appendChild(akar)
   const disentuh = new Set()
   const dikunci = new Set()
+  let modeArsip = Boolean(awal && awal.sumber === 'arsip')
+  const teksSimpan = () => (modeArsip ? TEKS_SIMPAN_ARSIP : TEKS_SIMPAN_DRAFT)
 
-  const judul = (ubah) => judulHalaman({
-    judul: (ubah ? 'Ubah' : 'Tambah') + ' Siswa Masuk',
-    sub: 'Lampiran berkas dapat diunggah setelah data berhasil disimpan. Kolom bertanda * wajib diisi.',
+  const judul = (ubah, arsip = modeArsip) => judulHalaman({
+    judul: arsip ? 'Lengkapi Data Siswa Masuk' : (ubah ? 'Ubah' : 'Tambah') + ' Siswa Masuk',
+    sub: arsip
+      ? 'Data arsip berstatus Disetujui. Simpan perubahan untuk memperbarui biodata dan mengaktifkan cetak surat keterangan.'
+      : 'Lampiran berkas dapat diunggah setelah data berhasil disimpan. Kolom bertanda * wajib diisi.',
     aksi: `<button type="button" data-aksi="kembali" class="${KELAS.tombol}">Batal</button>`,
   })
 
   function lengkapi(m) {
+    modeArsip = Boolean(m && m.sumber === 'arsip')
     const form = akar.querySelector('form')
     if (!form) return
     KOLOM.forEach((nama) => {
@@ -104,8 +110,13 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
       }
     })
     dikunci.clear()
+    const kepala = akar.querySelector('.judul-halaman')
+    if (kepala) kepala.outerHTML = judul(true, modeArsip)
     const simpan = form.querySelector('[data-simpan]')
-    if (simpan) simpan.disabled = false
+    if (simpan) {
+      simpan.textContent = teksSimpan()
+      simpan.disabled = false
+    }
   }
 
   async function muat(pakaiAwal = true) {
@@ -138,6 +149,7 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
   }
 
   function gambar(kelas, m, menunggu = false) {
+    modeArsip = Boolean(m && m.sumber === 'arsip')
     dikunci.clear()
     if (menunggu) {
       KUNCI_DETAIL.forEach((nama) => dikunci.add(nama))
@@ -175,7 +187,7 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
         ${medan({ label: 'Sekolah asal', nama: 'sekolah', nilai: n.sekolah, wajib: true, placeholder: 'Nama sekolah asal' })}
         ${medan({ label: 'Alasan pindah', nama: 'alasan', nilai: n.alasan, wajib: true, placeholder: ph('alasan', 'Contoh: Mengikuti orang tua'), nonaktif: nk('alasan') })}
         ${medan({ label: 'Catatan (boleh kosong)', nama: 'catatan', nilai: n.catatan, penuh: true, placeholder: ph('catatan', 'Boleh dikosongkan'), nonaktif: nk('catatan') })}`)}
-      ${barSimpan({ teks: TEKS_SIMPAN })}</form>`
+      ${barSimpan({ teks: teksSimpan() })}</form>`
     window.scrollTo(0, 0)
 
     const form = akar.querySelector('form')
@@ -190,15 +202,22 @@ export function renderForm(wadah, { id = '', awal = null, onSelesai }) {
       const isian = bacaForm(form, KOLOM)
       const galat = periksa(isian, ATURAN)
       if (Object.keys(galat).length) { tandaiSemua(form, galat); return }
-      sibukSimpan(form, true, TEKS_SIMPAN)
+      const labelSimpan = teksSimpan()
+      sibukSimpan(form, true, labelSimpan)
       try {
-        const hasil = await panggilApi('mutasiSimpan', { id: m ? m.id : id, ...isian })
-        tampilPesan({ jenis: 'sukses', teks: id ? 'Data siswa masuk berhasil diperbarui' : 'Siswa masuk berhasil ditambahkan sebagai Draft' })
+        const aksiApi = modeArsip ? 'mutasiArsipLengkapi' : 'mutasiSimpan'
+        const hasil = await panggilApi(aksiApi, { id: m ? m.id : id, ...isian })
+        tampilPesan({
+          jenis: 'sukses',
+          teks: modeArsip
+            ? 'Data mutasi arsip berhasil disimpan'
+            : (id ? 'Data siswa masuk berhasil diperbarui' : 'Siswa masuk berhasil ditambahkan sebagai Draft'),
+        })
         if (!akar.isConnected) return
         onSelesai(hasil.id)
       } catch (err) {
         if (!akar.isConnected) return
-        sibukSimpan(form, false, TEKS_SIMPAN)
+        sibukSimpan(form, false, labelSimpan)
         const pesan = String(err.message || '')
         const cocok = /wajib|nisn/i.test(pesan)
           ? PETA_SERVER.find(([, kata]) => pesan.toLowerCase().includes(kata))

@@ -47,8 +47,8 @@ const DAMPAK = {
 }
 
 const TIDAK_BERDAMPAK = new Set([
-    'gantiPassword', 'profilFotoUnggah', 'profilFotoHapus',
-    'penggunaAktif', 'penggunaResetPassword',
+    'gantiPassword', 'profilFotoUnggah', 'profilFotoHapus', 'profilFotoAmbil',
+    'penggunaAktif', 'penggunaResetPassword', 'lampiranAmbil',
     'suratData', 'stafTuDaftar', 'stafTuAktivitas', 'tahunAjaranDaftar', 'kenaikanPratinjau',
 ])
 
