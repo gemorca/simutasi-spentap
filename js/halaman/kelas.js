@@ -1,4 +1,4 @@
-import { panggilApi, ambilCache, segarkan, umurCache } from '../api.js'
+import { panggilApi, ambilCache, segarkan, umurCache, ambilTahunAjaranAktif } from '../api.js'
 import {
   esc, KELAS, IKON, memuat, judulHalaman, medan, tandaiGalat, bersihkanGalat, bacaForm, barSimpan, sibukSimpan,
   galatMuat, tabel, isiUlang, pasangAksi, pilihanMassal, barAlat, barAksiBawah, ringkasanMassal,
@@ -23,16 +23,31 @@ export function render(wadah, pengguna) {
     wadah.innerHTML = judulHalaman({ judul: 'Kelola Kelas', sub: 'Halaman ini hanya dapat diakses Administrator Utama.' })
     return
   }
+  let semuaDaftar = []
   let daftar = []
   let tampil = []
   let sudahMuat = false
   let sibuk = false
   let layar = 0
   let urutan = 0
-  const taAktifAwal = () => String(pengguna?.periode?.tahun_ajaran_aktif || '')
-  let tahunAwalDipasang = false
-  const filter = { q: '', tingkat: '', tahun: '' }
+  const filter = { q: '', tingkat: '' }
   const pilihan = pilihanMassal()
+
+  const taAktif = () => String(
+    pengguna?.periode?.tahun_ajaran_aktif
+    || ambilTahunAjaranAktif()
+    || (semuaDaftar.find((k) => k.aktif_ta) || {}).tahun_ajaran
+    || '',
+  ).trim()
+
+  function saringTahunAktif(sumber) {
+    const semua = [...(sumber || [])].sort(urutKelas)
+    semuaDaftar = semua
+    const ta = taAktif()
+    if (ta) return semua.filter((k) => String(k.tahun_ajaran) === ta)
+    if (semua.some((k) => 'aktif_ta' in k)) return semua.filter((k) => k.aktif_ta)
+    return semua
+  }
 
   const idStr = (k) => String(k.id)
   const cari = (id) => daftar.find((k) => idStr(k) === String(id))
@@ -44,15 +59,8 @@ export function render(wadah, pengguna) {
       if (u.tingkat !== null && !peta.has(u.tingkat)) peta.set(u.tingkat, u.label)
     }
     const urut = [...peta.entries()].sort((a, b) => a[0] - b[0])
-    return '<option value="">Semua kelas</option>' + urut.map(([nilai, label]) =>
+    return '<option value="">Semua tingkat</option>' + urut.map(([nilai, label]) =>
       `<option value="${nilai}"${String(nilai) === String(filter.tingkat) ? ' selected' : ''}>Kelas ${esc(label)}</option>`).join('')
-  }
-
-  function opsiTahun() {
-    const tahun = [...new Set(daftar.map((k) => String(k.tahun_ajaran)))]
-      .sort((a, b) => b.localeCompare(a, 'id', { numeric: true }))
-    return '<option value="">Semua tahun ajaran</option>' + tahun.map((t) =>
-      `<option value="${esc(t)}"${t === String(filter.tahun) ? ' selected' : ''}>${esc(t)}</option>`).join('')
   }
 
   function formFilter() {
@@ -61,37 +69,36 @@ export function render(wadah, pengguna) {
     return `<form data-filter role="search" class="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
       <label class="${lab} flt-cari min-w-[12rem] flex-1">Cari Data
         <input name="q" value="${esc(filter.q)}" placeholder="Nama kelas atau wali kelas" autocomplete="off" class="${isi}"></label>
-      <label class="${lab} flt-lain">Filter Kelas
-        <select name="tingkat" class="${isi}">${opsiTingkat()}</select></label>
-      <label class="${lab} flt-lain">Tahun Ajaran
-        <select name="tahun" class="${isi}">${opsiTahun()}</select></label></form>`
+      <label class="${lab} flt-lain">Filter Tingkat
+        <select name="tingkat" class="${isi}">${opsiTingkat()}</select></label></form>`
   }
 
   function segarkanOpsi() {
-    if (!tahunAwalDipasang && daftar.length) {
-      tahunAwalDipasang = true
-      const ta = taAktifAwal() || (daftar.find((k) => k.aktif_ta) || {}).tahun_ajaran || ''
-      if (!filter.tahun && ta && daftar.some((k) => String(k.tahun_ajaran) === String(ta))) {
-        filter.tahun = String(ta)
-      }
-    }
     const form = wadah.querySelector('[data-filter]')
     if (!form) return
     const adaTingkat = daftar.some((k) => String(uraiKelas(k.nama_kelas).tingkat) === String(filter.tingkat))
     if (filter.tingkat && !adaTingkat) filter.tingkat = ''
-    if (filter.tahun && !daftar.some((k) => String(k.tahun_ajaran) === String(filter.tahun))) filter.tahun = ''
     form.elements.tingkat.innerHTML = opsiTingkat()
-    form.elements.tahun.innerHTML = opsiTahun()
   }
 
   function terapkanFilter() {
     const kata = filter.q.trim().toLowerCase()
     tampil = daftar.filter((k) => {
       if (filter.tingkat && String(uraiKelas(k.nama_kelas).tingkat) !== String(filter.tingkat)) return false
-      if (filter.tahun && String(k.tahun_ajaran) !== String(filter.tahun)) return false
       if (kata && !(String(k.nama_kelas) + ' ' + String(k.wali_kelas || '')).toLowerCase().includes(kata)) return false
       return true
     })
+  }
+
+  function bannerKelasTujuh() {
+    if (!sudahMuat) return ''
+    const adaKelas7 = daftar.some((k) => uraiKelas(k.nama_kelas).tingkat === 7)
+    if (adaKelas7) return ''
+    const ta = taAktif()
+    return `<div role="status" class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm">
+      <p class="font-medium text-amber-900"><strong>Kelas VII belum dibuat</strong>${ta ? ` untuk tahun ajaran ${esc(ta)}` : ''}. Buat Kelas VII saat daftar rombel murid baru sudah siap.</p>
+      <button type="button" data-aksi="buat-massal" class="${KELAS.utama} ${KELAS.kecil}">Buat Kelas VII Sekaligus</button>
+    </div>`
   }
 
   function gambarIsi() {
@@ -99,9 +106,10 @@ export function render(wadah, pengguna) {
     if (!isi) return
     terapkanFilter()
     pilihan.setDaftar(tampil.map(idStr))
-    const difilter = Boolean(filter.q || filter.tingkat || filter.tahun)
+    const difilter = Boolean(filter.q || filter.tingkat)
     isiUlang(isi,
-      barAlat({ pilihan, total: tampil.length, satuan: SATUAN, sibuk })
+      bannerKelasTujuh()
+      + barAlat({ pilihan, total: tampil.length, satuan: SATUAN, sibuk })
       + tabel({
         kolom: [
           { judul: 'Kelas', html: (k) => `<strong class="text-slate-900">${esc(k.nama_kelas)}</strong>` },
@@ -124,8 +132,8 @@ export function render(wadah, pengguna) {
           label: (k) => 'Pilih kelas ' + k.nama_kelas,
         },
         kosong: difilter
-          ? { ikon: IK_KELAS, judul: 'Tidak ada kelas yang cocok', teks: 'Ubah kata pencarian atau filter kelas.' }
-          : { ikon: IK_KELAS, judul: 'Belum ada kelas', teks: 'Tambah kelas beserta kuota dan wali kelas lewat tombol Tambah Kelas.' },
+          ? { ikon: IK_KELAS, judul: 'Tidak ada kelas yang cocok', teks: 'Ubah kata pencarian atau filter tingkat kelas.' }
+          : { ikon: IK_KELAS, judul: 'Belum ada kelas aktif', teks: 'Gunakan tombol Buat Kelas VII Sekaligus atau Tambah Kelas.' },
       })
       + barAksiBawah({ pilihan, satuan: SATUAN, sibuk }))
   }
@@ -136,14 +144,14 @@ export function render(wadah, pengguna) {
     const isi = wadah.querySelector('[data-isi]')
     if (!isi) return
     const cache = ambilCache('kelas')
-    if (cache) { daftar = [...cache].sort(urutKelas); sudahMuat = true }
+    if (cache) { daftar = saringTahunAktif(cache); sudahMuat = true }
     if (sudahMuat) { segarkanOpsi(); gambarIsi() } else isi.innerHTML = memuat()
     if (cache && !paksa && umurCache('kelas') < SEGAR_MS) return
     if (sudahMuat) tandaiMemuat(isi, true)
     try {
       const hasil = await segarkan('kelas')
       if (saya !== layar || urut !== urutan || !wadah.isConnected) return
-      daftar = [...hasil].sort(urutKelas)
+      daftar = saringTahunAktif(hasil)
       sudahMuat = true
       segarkanOpsi()
       gambarIsi()
@@ -160,10 +168,13 @@ export function render(wadah, pengguna) {
     layar++
     pilihan.selesai()
     sibuk = false
+    const ta = taAktif()
     wadah.innerHTML = judulHalaman({
       judul: 'Kelola Kelas',
-      sub: 'Atur data kelas, kapasitas kuota, dan wali kelas per tahun ajaran.',
-      aksi: `<button type="button" data-aksi="buat-massal" class="${KELAS.tombol}">Buat Kelas Sekaligus</button><button type="button" data-aksi="tambah" class="${KELAS.utama}">Tambah Kelas</button>`,
+      sub: ta
+        ? `Daftar kelas aktif tahun ajaran ${ta}. Kelas tahun ajaran sebelumnya disimpan otomatis sebagai arsip.`
+        : 'Atur data kelas aktif, kapasitas kuota, dan wali kelas.',
+      aksi: `<button type="button" data-aksi="buat-massal" class="${KELAS.tombol}">Buat Kelas VII Sekaligus</button><button type="button" data-aksi="tambah" class="${KELAS.utama}">Tambah Kelas</button>`,
     }) + formFilter() + '<div data-isi></div>'
     pasangAksi(wadah, PETA_DAFTAR)
     pasangFilter(wadah.querySelector('[data-filter]'), filter, () => {
@@ -186,7 +197,7 @@ export function render(wadah, pengguna) {
     try {
       await panggilApi('kelasHapus', { id: k.id })
       tampilPesan({ jenis: 'sukses', teks: 'Kelas berhasil dihapus' })
-      if (wadah.isConnected) muat()
+      if (wadah.isConnected) muat({ paksa: true })
     } catch (err) {
       tampilPesan({ jenis: 'galat', teks: err.message })
     }
@@ -213,7 +224,7 @@ export function render(wadah, pengguna) {
       tampilPesan({ jenis: 'galat', teks: err.message })
     }
     sibuk = false
-    if (wadah.isConnected) muat()
+    if (wadah.isConnected) muat({ paksa: true })
   }
 
   const PETA_DAFTAR = {
@@ -232,7 +243,7 @@ export function render(wadah, pengguna) {
   function tampilForm(k) {
     const saya = ++layar
     const ubah = Boolean(k)
-    const taBawaan = filter.tahun || taAktifAwal() || (daftar.find((x) => x.aktif_ta) || {}).tahun_ajaran || ''
+    const taBawaan = taAktif()
     const nilai = ubah
       ? { nama_kelas: k.nama_kelas, tahun_ajaran: k.tahun_ajaran, kuota: k.kuota, wali_kelas: k.wali_kelas }
       : { nama_kelas: '', tahun_ajaran: taBawaan, kuota: '', wali_kelas: '' }
@@ -243,8 +254,8 @@ export function render(wadah, pengguna) {
       aksi: `<button type="button" data-aksi="kembali" class="${KELAS.tombol}">Kembali</button>`,
     }) + `<form novalidate class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
       <div class="grid gap-5 sm:grid-cols-2">
-        ${medan({ label: 'Nama kelas', nama: 'nama_kelas', nilai: nilai.nama_kelas, wajib: true, placeholder: 'Contoh: VII A', atribut: { autocomplete: 'off' } })}
-        ${medan({ label: 'Tahun ajaran', nama: 'tahun_ajaran', nilai: nilai.tahun_ajaran, wajib: true, placeholder: 'Contoh: 2026/2027', atribut: { autocomplete: 'off' } })}
+        ${medan({ label: 'Nama kelas', nama: 'nama_kelas', nilai: nilai.nama_kelas, wajib: true, placeholder: 'Contoh: VII-1', atribut: { autocomplete: 'off' } })}
+        ${medan({ label: 'Tahun ajaran', nama: 'tahun_ajaran', nilai: nilai.tahun_ajaran, wajib: true, nonaktif: Boolean(taBawaan), placeholder: 'Contoh: 2026/2027', atribut: { autocomplete: 'off' } })}
         ${medan({ label: 'Kuota', nama: 'kuota', nilai: nilai.kuota, wajib: true, tipe: 'number', placeholder: 'Contoh: 32', atribut: { min: '0', inputmode: 'numeric' } })}
         ${medan({ label: 'Wali kelas', nama: 'wali_kelas', nilai: nilai.wali_kelas, catatan: 'Boleh dikosongkan.', placeholder: 'Nama wali kelas', atribut: { autocomplete: 'off' } })}
       </div>${barSimpan()}</form>`
@@ -258,6 +269,7 @@ export function render(wadah, pengguna) {
       e.preventDefault()
       if (form.querySelector('[data-simpan]').disabled) return
       const isian = bacaForm(form, KOLOM_FORM)
+      if (!isian.tahun_ajaran && nilai.tahun_ajaran) isian.tahun_ajaran = nilai.tahun_ajaran
       const galat = periksa(isian, ATURAN)
       if (Object.keys(galat).length) { tandaiGalat(form, galat); notif.kolomGalat(); return }
       sibukSimpan(form, true)
@@ -278,36 +290,36 @@ export function render(wadah, pengguna) {
 
   function tampilFormMassal() {
     const saya = ++layar
-    const taBawaan = filter.tahun || taAktifAwal() || (daftar.find((x) => x.aktif_ta) || {}).tahun_ajaran || ''
-    const kuotaBawaan = String((daftar.find((x) => Number(x.kuota) > 0) || {}).kuota || 32)
+    const taBawaan = taAktif()
+    const kuotaBawaan = String((daftar.find((x) => Number(x.kuota) > 0) || semuaDaftar.find((x) => Number(x.kuota) > 0) || {}).kuota || 32)
     const kunciKelas = (nama) => String(nama || '').trim().toUpperCase().replace(/[\s\-_.]+/g, '')
 
-    function susunNama(tingkat, model, jumlah) {
+    function susunNama(model, jumlah) {
       const n = Number(jumlah)
       if (!String(jumlah || '').trim() || !Number.isInteger(n) || n < 1) return { ok: false, pesan: 'Jumlah kelas minimal 1' }
       const batas = model === 'huruf' ? 26 : 30
       if (n > batas) return { ok: false, pesan: `Maksimal ${batas} kelas sekali buat` }
       const nama = []
       for (let i = 1; i <= n; i++) {
-        nama.push(`${tingkat}-${model === 'huruf' ? String.fromCharCode(64 + i) : i}`)
+        nama.push(`VII-${model === 'huruf' ? String.fromCharCode(64 + i) : i}`)
       }
       const teks = nama.length === 1 ? `${nama[0]} (1 kelas)` : `${nama[0]} sampai ${nama[nama.length - 1]} (${nama.length} kelas)`
       return { ok: true, nama, teks }
     }
 
     wadah.innerHTML = judulHalaman({
-      judul: 'Buat Kelas Sekaligus',
-      sub: 'Buat banyak kelas sekaligus, misalnya VII-1 sampai VII-6 untuk murid baru.',
+      judul: 'Buat Kelas VII Sekaligus',
+      sub: 'Khusus membuat rombel Kelas VII baru (Kelas VIII dan IX sudah otomatis berasal dari kenaikan tahun sebelumnya).',
       aksi: `<button type="button" data-aksi="kembali" class="${KELAS.tombol}">Kembali</button>`,
     }) + `<form novalidate class="rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 shadow-sm">
       <div class="grid gap-5 sm:grid-cols-2">
         ${medan({
-          label: 'Tingkat kelas', nama: 'tingkat', nilai: 'VII', wajib: true,
-          pilihan: [
-            { nilai: 'VII', label: 'Kelas VII (Siswa baru)' },
-            { nilai: 'VIII', label: 'Kelas VIII' },
-            { nilai: 'IX', label: 'Kelas IX' },
-          ],
+          label: 'Tingkat kelas', nama: 'tingkat_tampil', nilai: 'Kelas VII (Siswa baru)', nonaktif: true,
+          catatan: 'Terkunci di Kelas VII karena Kelas VIII dan IX berasal dari kenaikan kelas.',
+        })}
+        ${medan({
+          label: 'Tahun ajaran aktif', nama: 'tahun_ajaran', nilai: taBawaan, wajib: true, nonaktif: Boolean(taBawaan),
+          placeholder: 'Contoh: 2027/2028', atribut: { autocomplete: 'off' },
         })}
         ${medan({
           label: 'Model nama kelas', nama: 'model', nilai: 'angka', wajib: true,
@@ -316,27 +328,20 @@ export function render(wadah, pengguna) {
             { nilai: 'huruf', label: 'Huruf (VII-A, VII-B, dst.)' },
           ],
         })}
-        ${medan({ label: 'Jumlah kelas', nama: 'jumlah', nilai: '6', wajib: true, tipe: 'number', catatan: 'Contoh: 6 untuk membuat 1 sampai 6.', atribut: { min: '1', max: '30', inputmode: 'numeric' } })}
-        ${medan({ label: 'Kuota per kelas', nama: 'kuota', nilai: kuotaBawaan, wajib: true, tipe: 'number', placeholder: 'Contoh: 32', atribut: { min: '0', inputmode: 'numeric' } })}
-        ${medan({ label: 'Tahun ajaran', nama: 'tahun_ajaran', nilai: taBawaan, wajib: true, penuh: true, placeholder: 'Contoh: 2027/2028', atribut: { autocomplete: 'off' } })}
+        ${medan({ label: 'Jumlah kelas VII', nama: 'jumlah', nilai: '6', wajib: true, tipe: 'number', catatan: 'Contoh: 6 untuk membuat 6 kelas.', atribut: { min: '1', max: '30', inputmode: 'numeric' } })}
+        ${medan({ label: 'Kuota per kelas', nama: 'kuota', nilai: kuotaBawaan, wajib: true, tipe: 'number', penuh: true, placeholder: 'Contoh: 32', atribut: { min: '0', inputmode: 'numeric' } })}
       </div>
       <p data-pratinjau-massal class="mt-5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-semibold text-slate-700">Akan dibuat: VII-1 sampai VII-6 (6 kelas)</p>
-      ${barSimpan({ teks: 'Buat Kelas Sekarang' })}</form>`
+      ${barSimpan({ teks: 'Buat Kelas VII Sekarang' })}</form>`
     window.scrollTo(0, 0)
     pasangAksi(wadah, { kembali: () => tampilDaftar(false) })
 
     const form = wadah.querySelector('form')
     const info = form.querySelector('[data-pratinjau-massal]')
     const segarkanPratinjau = () => {
-      const t = form.elements.tingkat.value
       const m = form.elements.model.value
-      const sel = form.elements.model
-      if (sel && sel.options.length >= 2) {
-        sel.options[0].text = `Angka (${t}-1, ${t}-2, dst.)`
-        sel.options[1].text = `Huruf (${t}-A, ${t}-B, dst.)`
-      }
       form.elements.jumlah.max = m === 'huruf' ? '26' : '30'
-      const h = susunNama(t, m, form.elements.jumlah.value)
+      const h = susunNama(m, form.elements.jumlah.value)
       info.textContent = h.ok ? `Akan dibuat: ${h.teks}` : h.pesan
     }
     form.addEventListener('input', (e) => { if (e.target.name) bersihkanGalat(form, e.target.name); segarkanPratinjau() })
@@ -345,7 +350,8 @@ export function render(wadah, pengguna) {
       e.preventDefault()
       const btnSimpan = form.querySelector('[data-simpan]')
       if (btnSimpan.disabled) return
-      const isian = bacaForm(form, ['tingkat', 'model', 'jumlah', 'kuota', 'tahun_ajaran'])
+      const isian = bacaForm(form, ['model', 'jumlah', 'kuota', 'tahun_ajaran'])
+      if (!isian.tahun_ajaran && taBawaan) isian.tahun_ajaran = taBawaan
       const galat = periksa(isian, {
         jumlah: [wajib('Jumlah kelas wajib diisi'), angkaMin(1, 'Jumlah kelas minimal 1')],
         kuota: [wajib('Kuota wajib diisi'), angkaMin(0, 'Kuota harus bilangan bulat, minimal 0')],
@@ -357,12 +363,12 @@ export function render(wadah, pengguna) {
           },
         ],
       })
-      const rencana = susunNama(isian.tingkat, isian.model, isian.jumlah)
+      const rencana = susunNama(isian.model, isian.jumlah)
       if (!rencana.ok && !galat.jumlah) galat.jumlah = rencana.pesan
       if (Object.keys(galat).length) { tandaiGalat(form, galat); notif.kolomGalat(); return }
 
       const ta = isian.tahun_ajaran.trim()
-      const sudahAda = new Set(daftar.filter((x) => String(x.tahun_ajaran) === ta).map((x) => kunciKelas(x.nama_kelas)))
+      const sudahAda = new Set(semuaDaftar.filter((x) => String(x.tahun_ajaran) === ta).map((x) => kunciKelas(x.nama_kelas)))
       const belumAda = rencana.nama.filter((nama) => !sudahAda.has(kunciKelas(nama)))
       const dilewati = rencana.nama.length - belumAda.length
       if (!belumAda.length) {
@@ -370,23 +376,22 @@ export function render(wadah, pengguna) {
         return
       }
 
-      sibukSimpan(form, true, 'Buat Kelas Sekarang')
+      sibukSimpan(form, true, 'Buat Kelas VII Sekarang')
       let dibuat = 0
       try {
         for (const nama_kelas of belumAda) {
           await panggilApi('kelasSimpan', { id: '', nama_kelas, tahun_ajaran: ta, kuota: Number(isian.kuota), wali_kelas: '' })
           dibuat++
         }
-        filter.tahun = ta
         tampilPesan({
           jenis: 'sukses',
-          teks: `${dibuat} kelas berhasil dibuat` + (dilewati ? ` (${dilewati} sudah ada dan dilewati)` : ''),
+          teks: `${dibuat} Kelas VII berhasil dibuat` + (dilewati ? ` (${dilewati} sudah ada dan dilewati)` : ''),
         })
         if (saya !== layar || !wadah.isConnected) return
         tampilDaftar(true)
       } catch (err) {
         if (saya !== layar || !wadah.isConnected) return
-        sibukSimpan(form, false, 'Buat Kelas Sekarang')
+        sibukSimpan(form, false, 'Buat Kelas VII Sekarang')
         tampilPesan({ jenis: 'galat', teks: err.message })
         if (dibuat > 0) muat({ paksa: true })
       }

@@ -1,8 +1,34 @@
 import { urutKelas } from './urutKelas.js'
 import * as gudang from './data.js'
+let tahunAjaranAktif = ''
+
+export function ambilTahunAjaranAktif() { return tahunAjaranAktif }
+
+export function setTahunAjaranAktif(ta) {
+  const bersih = String(ta || '').trim()
+  if (bersih && bersih !== tahunAjaranAktif) tahunAjaranAktif = bersih
+}
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('periode-berubah', (e) => setTahunAjaranAktif(e.detail?.tahun_ajaran_aktif))
+}
+
+function ekstrakTaAktif(d) {
+  if (!d || typeof d !== 'object') return ''
+  return String(d?.periode?.tahun_ajaran_aktif || d?.pengguna?.periode?.tahun_ajaran_aktif || '').trim()
+}
+
+function tandaiKelas(daftar) {
+  if (!Array.isArray(daftar)) return daftar
+  const diproses = tahunAjaranAktif
+    ? daftar.map((k) => ({ ...k, aktif_ta: String(k.tahun_ajaran) === tahunAjaranAktif }))
+    : [...daftar]
+  return diproses.sort(urutKelas)
+}
+
 export function ambilToken() { return sessionStorage.getItem('token') }
 export function simpanToken(token) { gudang.kosongkan(); sessionStorage.setItem('token', token) }
-export function hapusToken() { sessionStorage.removeItem('token'); gudang.kosongkan() }
+export function hapusToken() { tahunAjaranAktif = ''; sessionStorage.removeItem('token'); gudang.kosongkan() }
 
 const TIMEOUT_MS = 45000
 const TTL_KELAS_MS = 60000
@@ -59,7 +85,7 @@ export async function panggilApi(aksi, data = {}, { saatProgres, paksa = false }
   if (!baca) gudang.terapkanDampak(aksi)
   if (bisaCache && !paksa) {
     const tersimpan = gudang.ambil('kelas', { maksUmurMs: TTL_KELAS_MS })
-    if (tersimpan) return tersimpan
+    if (tersimpan) return tandaiKelas(tersimpan)
   }
   const versiKelas = gudang.versiSekarang().kelas
 
@@ -85,7 +111,9 @@ export async function panggilApi(aksi, data = {}, { saatProgres, paksa = false }
     }
     throw new Error(hasil.pesan)
   }
-  if (aksi === 'kelasDaftar' && Array.isArray(hasil.data)) hasil.data = [...hasil.data].sort(urutKelas)
+  const taDariRespons = ekstrakTaAktif(hasil.data)
+  if (taDariRespons) setTahunAjaranAktif(taDariRespons)
+  if (aksi === 'kelasDaftar' && Array.isArray(hasil.data)) hasil.data = tandaiKelas(hasil.data)
   if (!baca) gudang.terapkanDampak(aksi)
   if (bisaCache) gudang.simpan('kelas', hasil.data, versiKelas)
   return hasil.data
@@ -104,7 +132,10 @@ export function muatAwal({ saatProgres, denganSiswa = false } = {}) {
   const versiAwal = gudang.versiSekarang()
   muatBerjalan = panggilApi('dataAwal', denganSiswa ? { siswa: true } : {}, { saatProgres })
     .then((hasil) => {
-      gudang.simpan('kelas', [...hasil.kelas].sort(urutKelas), versiAwal.kelas)
+      if (!tahunAjaranAktif && hasil.dashboard?.periode?.mode === 'tahun' && hasil.dashboard?.periode?.tahun_ajaran) {
+        setTahunAjaranAktif(hasil.dashboard.periode.tahun_ajaran)
+      }
+      gudang.simpan('kelas', tandaiKelas(hasil.kelas), versiAwal.kelas)
       gudang.simpan('mutasi', hasil.mutasi, versiAwal.mutasi)
       gudang.simpan('dashboard', hasil.dashboard, versiAwal.dashboard)
       if (hasil.siswa) gudang.simpan('siswa', hasil.siswa, versiAwal.siswa)
@@ -121,7 +152,10 @@ const PARAMETER_SEGAR = {
 }
 const segarBerjalan = {}
 
-export function ambilCache(nama) { return gudang.ambil(nama) }
+export function ambilCache(nama) {
+  const nilai = gudang.ambil(nama)
+  return nama === 'kelas' && Array.isArray(nilai) ? tandaiKelas(nilai) : nilai
+}
 export function umurCache(nama) { return gudang.umur(nama) }
 
 export function segarkan(nama) {

@@ -359,10 +359,33 @@ export function tampilKenaikan(wadah, tahun, { kembali, masihAktif, batal = fals
     ++urutan
     if (tombolJalan) sibukTombol(tombolJalan, true)
     try {
+      let tokenAktif = pratinjau.token
+      if (!batal && !pratinjau.berjalan) {
+        const tAwal = Number(pratinjau.tingkat_awal ?? pratinjau.tingkat_tersedia?.[0] ?? 7)
+        const dipakai = new Set([
+          ...Object.values(pilihan.peta || {}),
+          ...Object.values(pilihan.peta_tinggal || {}),
+        ].filter(Boolean).map(String))
+        const kelasAwalKosong = (pratinjau.tujuan || [])
+          .filter((t) => Number(t.tingkat) === tAwal && Number(t.jumlah_aktif) === 0 && !dipakai.has(String(t.id)))
+          .map((t) => t.id)
+        if (kelasAwalKosong.length) {
+          await panggilApi('kelasBulkDestroy', { ids: kelasAwalKosong })
+          const segar = await panggilApi('kenaikanPratinjau', {
+            id: tahun.id,
+            peta: { ...pilihan.peta },
+            peta_tinggal: { ...pilihan.peta_tinggal },
+            tinggal: [...pilihan.tinggal],
+          })
+          if (segar.galat?.length || !segar.token) throw new Error((segar.galat || [])[0] || 'Pratinjau berubah.')
+          pratinjau = segar
+          tokenAktif = segar.token
+        }
+      }
       const hasil = await tulisPeriode(() => panggilApi(batal ? 'kenaikanBatal' : 'kenaikanJalankan', {
         id: tahun.id,
         konfirmasi: tahun.tahun_ajaran,
-        ...(!batal ? { ...pilihan, token: pratinjau.token } : {}),
+        ...(!batal ? { ...pilihan, token: tokenAktif } : {}),
       }))
       kabarkanPeriode(hasil.periode)
       tampilPesan({ jenis: 'sukses', teks: hasil.pesan })
