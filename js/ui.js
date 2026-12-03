@@ -26,6 +26,8 @@ export const IKON = {
   tutup: 'M18 6 6 18M6 6l12 12',
   info: 'M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20ZM12 8v4M12 16h.01',
   unduh: 'M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3',
+  kiri: 'M15 18l-6-6 6-6',
+  kanan: 'M9 18l6-6-6-6',
 }
 
 export function spinner(kelas = 'h-4 w-4') {
@@ -451,7 +453,7 @@ export function tabel({ kolom, baris, idKey = 'id', aksi = null, pilih = null, k
   if (!baris.length && kosong) return statusKosong(kosong)
   const adaPilih = Boolean(pilih && pilih.aktif)
   const kepala = [
-    adaPilih ? `<th class="${SELH} w-10 text-center"><input type="checkbox" data-pilih-semua aria-label="Pilih semua"${pilih.semua ? ' checked' : ''}${pilih.sebagian ? ' data-sebagian' : ''}${baris.length ? '' : ' disabled'} class="rounded border-slate-300"></th>` : '',
+    adaPilih ? `<th class="${SELH} w-10 text-center"><input type="checkbox" data-pilih-semua aria-label="Pilih semua"${pilih.semua ? ' checked' : ''}${pilih.sebagian ? ' data-sebagian' : ''}${baris.length && !pilih.nonaktifSemua ? '' : ' disabled'} class="rounded border-slate-300"></th>` : '',
     ...kolom.map((k) => `<th scope="col" class="${SELH} font-bold text-slate-700 uppercase tracking-wider text-xs${RATA[k.rata] || TENGAH}">${esc(k.judul)}</th>`),
     aksi ? `<th scope="col" class="${SELH} text-center font-bold text-slate-700 uppercase tracking-wider text-xs">Aksi</th>` : '',
   ].join('')
@@ -498,9 +500,11 @@ export function isiUlang(el, html) {
   if (a && a !== document.body && el.contains(a)) {
     if (a.hasAttribute('data-pilih')) sel = '[data-pilih="' + CSS.escape(a.getAttribute('data-pilih')) + '"]'
     else if (a.hasAttribute('data-pilih-semua')) sel = '[data-pilih-semua]'
+    else if (a.hasAttribute('data-per-hal')) sel = '[data-per-hal]'
     else if (a.hasAttribute('data-aksi')) {
       sel = '[data-aksi="' + CSS.escape(a.getAttribute('data-aksi')) + '"]'
-      if (a.hasAttribute('data-id')) sel += '[data-id="' + CSS.escape(a.getAttribute('data-id')) + '"]'
+      if (a.hasAttribute('data-nav')) sel += '[data-nav="' + CSS.escape(a.getAttribute('data-nav')) + '"]'
+      else if (a.hasAttribute('data-id')) sel += '[data-id="' + CSS.escape(a.getAttribute('data-id')) + '"]'
     }
   }
   el.innerHTML = html
@@ -534,39 +538,174 @@ export function pasangAksi(wadah, peta) {
     const peta2 = PETA_AKSI.get(wadah)
     if (el.matches('[data-pilih]') && peta2.pilih) peta2.pilih(el.dataset.pilih, el)
     else if (el.matches('[data-pilih-semua]') && peta2['pilih-semua']) peta2['pilih-semua']()
+    else if (el.matches('[data-per-hal]') && peta2['per-hal']) peta2['per-hal'](el.value, el)
   })
 }
 
 export function pilihanMassal() {
   let dipilih = new Set()
   let daftar = []
+  let halaman = null
+  const cakupan = () => halaman ?? daftar
   const s = {
     aktif: false,
     mulai() { s.aktif = true },
     selesai() { dipilih = new Set(); s.aktif = false },
     setDaftar(ids) { daftar = ids; dipilih = new Set([...dipilih].filter((i) => ids.includes(i))) },
+    setHalaman(ids) { halaman = ids },
     ada: (id) => dipilih.has(id),
     balik(id) { if (dipilih.has(id)) dipilih.delete(id); else dipilih.add(id) },
-    balikSemua() { dipilih = s.semuaDipilih ? new Set() : new Set(daftar) },
+    balikSemua() {
+      const target = cakupan()
+      if (s.semuaDipilih) for (const id of target) dipilih.delete(id)
+      else for (const id of target) dipilih.add(id)
+    },
     get jumlah() { return dipilih.size },
-    get semuaDipilih() { return daftar.length > 0 && dipilih.size === daftar.length },
-    get sebagian() { return dipilih.size > 0 && !s.semuaDipilih },
+    get semuaDipilih() {
+      const target = cakupan()
+      return target.length > 0 && target.every((id) => dipilih.has(id))
+    },
+    get sebagian() {
+      const target = cakupan()
+      return target.some((id) => dipilih.has(id)) && !s.semuaDipilih
+    },
+    get banyakHalaman() { return halaman !== null && halaman.length < daftar.length },
+    get bisaPilihHalaman() { return cakupan().length > 0 },
     get daftarId() { return [...dipilih] },
   }
   return s
 }
 
-export function barAlat({ pilihan, total, satuan, sibuk = false }) {
+export function barAlat({ pilihan, total, satuan, sibuk = false, info = '' }) {
   if (!pilihan.aktif) {
+    if (info) {
+      return `<div class="mb-3 flex flex-wrap items-center justify-between gap-2">${info}<button type="button" data-aksi="mulai-pilih" class="${KELAS.tombol} ${KELAS.kecil}"${total === 0 ? ' disabled' : ''}
+        title="Pilih beberapa ${esc(satuan)} sekaligus">${ikon(IKON.pilih, 'h-4 w-4')}Pilih ${esc(satuan)}</button></div>`
+    }
     return `<div class="mb-3 flex justify-end"><button type="button" data-aksi="mulai-pilih" class="${KELAS.tombol} ${KELAS.kecil}"${total === 0 ? ' disabled' : ''}
       title="Pilih beberapa ${esc(satuan)} sekaligus">${ikon(IKON.pilih, 'h-4 w-4')}Pilih ${esc(satuan)}</button></div>`
   }
+  const labelSemua = pilihan.banyakHalaman
+    ? (pilihan.semuaDipilih ? 'Lepas halaman ini' : 'Pilih halaman ini')
+    : (pilihan.semuaDipilih ? 'Lepas semua' : 'Pilih semua')
   return `<div role="region" aria-label="Mode pilih ${esc(satuan)}" class="mb-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-blue-200 bg-blue-50/80 px-4 py-3">
     <span aria-live="polite" class="text-sm font-semibold text-blue-900"><strong>${pilihan.jumlah}</strong> dari ${total} ${esc(satuan)} dipilih</span>
-    <div class="flex gap-2">
-      <button type="button" data-aksi="pilih-semua" class="${KELAS.tombol} ${KELAS.kecil}"${sibuk ? ' disabled' : ''}>${pilihan.semuaDipilih ? 'Lepas semua' : 'Pilih semua'}</button>
+    <div class="flex flex-wrap gap-2">
+      <button type="button" data-aksi="pilih-semua" class="${KELAS.tombol} ${KELAS.kecil}"${sibuk || !pilihan.bisaPilihHalaman ? ' disabled' : ''}>${labelSemua}</button>
       <button type="button" data-aksi="selesai-pilih" class="${KELAS.tombol} ${KELAS.kecil}"${sibuk ? ' disabled' : ''}>Selesai</button>
     </div></div>`
+}
+
+const OPSI_PER_HAL = [10, 20, 50, 100]
+const KUNCI_PER_HAL = 'sim-mutasi-per-hal'
+
+function gulirKeTabel(el) {
+  if (!el || !el.isConnected) return
+  const atas = el.getBoundingClientRect().top
+  if (atas < 72) window.scrollTo({ top: Math.max(0, window.scrollY + atas - 84), behavior: 'smooth' })
+}
+
+function deretHalaman(hal, totalHal) {
+  if (totalHal <= 7) return Array.from({ length: totalHal }, (_, i) => i + 1)
+  if (hal <= 4) return [1, 2, 3, 4, 5, '…', totalHal]
+  if (hal >= totalHal - 3) return [1, '…', totalHal - 4, totalHal - 3, totalHal - 2, totalHal - 1, totalHal]
+  return [1, '…', hal - 1, hal, hal + 1, '…', totalHal]
+}
+
+export function buatPaginasi({ awal = 20, opsi = OPSI_PER_HAL } = {}) {
+  let perHal = awal
+  try {
+    const simpan = Number(localStorage.getItem(KUNCI_PER_HAL))
+    if (opsi.includes(simpan)) perHal = simpan
+  } catch { }
+  let hal = 1
+  let total = 0
+  const hitungHal = () => Math.max(1, Math.ceil(total / perHal))
+  const jepit = () => { const m = hitungHal(); if (hal > m) hal = m; if (hal < 1) hal = 1 }
+
+  const pag = {
+    opsi,
+    get hal() { return hal },
+    get perHal() { return perHal },
+    get total() { return total },
+    get totalHal() { return hitungHal() },
+    get awalBaris() { return total === 0 ? 0 : (hal - 1) * perHal + 1 },
+    get akhirBaris() { return Math.min(total, hal * perHal) },
+    reset() { hal = 1 },
+    ke(n) {
+      const t = Number(n)
+      if (!Number.isFinite(t)) return false
+      const sblm = hal
+      hal = Math.trunc(t)
+      jepit()
+      return hal !== sblm
+    },
+    ubahUkuran(n) {
+      const u = Number(n)
+      if (!opsi.includes(u) || u === perHal) return false
+      perHal = u
+      hal = 1
+      try { localStorage.setItem(KUNCI_PER_HAL, String(u)) } catch { }
+      return true
+    },
+    potong(daftar) {
+      total = daftar.length
+      jepit()
+      const mulai = (hal - 1) * perHal
+      return daftar.slice(mulai, mulai + perHal)
+    },
+    aksi(gambar, ambilWadah) {
+      return {
+        hal: (n) => {
+          if (!pag.ke(n)) return
+          gambar()
+          gulirKeTabel(typeof ambilWadah === 'function' ? ambilWadah() : ambilWadah)
+        },
+        'per-hal': (u) => {
+          if (!pag.ubahUkuran(u)) return
+          gambar()
+          gulirKeTabel(typeof ambilWadah === 'function' ? ambilWadah() : ambilWadah)
+        },
+      }
+    },
+  }
+  return pag
+}
+
+export function infoPaginasi(pag, satuan, catatan = '') {
+  const ekor = catatan ? ` (${esc(catatan)})` : ''
+  if (pag.total <= pag.perHal) {
+    return `<p class="text-sm font-semibold text-slate-500">Total Data: <strong class="text-slate-900 tabular-nums">${esc(pag.total)}</strong> ${esc(satuan)}${ekor}</p>`
+  }
+  return `<p class="text-sm font-semibold text-slate-500">Menampilkan <strong class="text-slate-900 tabular-nums">${pag.awalBaris}–${pag.akhirBaris}</strong> dari <strong class="text-slate-900 tabular-nums">${pag.total}</strong> ${esc(satuan)}${ekor}</p>`
+}
+
+export function barPaginasi(pag) {
+  if (pag.total === 0) return ''
+  const opsiHtml = pag.opsi.map((n) => `<option value="${n}"${n === pag.perHal ? ' selected' : ''}>${n}</option>`).join('')
+  const btnNav = 'aksi-ikon inline-grid h-9 w-9 place-items-center rounded-xl border border-slate-200 bg-white text-slate-500 shadow-sm hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-slate-200 disabled:hover:bg-white disabled:hover:text-slate-500'
+  const nomorHtml = deretHalaman(pag.hal, pag.totalHal).map((p) => {
+    if (p === '…') return `<span aria-hidden="true" class="inline-grid h-9 min-w-[1.75rem] select-none place-items-center px-1 text-xs font-bold text-slate-400">…</span>`
+    if (p === pag.hal) {
+      return `<button type="button" data-aksi="hal" data-id="${p}" aria-label="Halaman ${p}" aria-current="page" class="btn inline-grid h-9 min-w-[2.25rem] place-items-center rounded-xl border border-transparent bg-blue-600 px-2.5 text-xs font-bold text-white shadow-sm tabular-nums">${p}</button>`
+    }
+    return `<button type="button" data-aksi="hal" data-id="${p}" aria-label="Ke halaman ${p}" class="btn inline-grid h-9 min-w-[2.25rem] place-items-center rounded-xl border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 shadow-sm hover:border-slate-400 hover:bg-slate-100 hover:text-slate-900 tabular-nums">${p}</button>`
+  }).join('')
+
+  return `<nav data-paginasi aria-label="Navigasi halaman" class="mt-4 flex flex-col gap-3 rounded-2xl border border-slate-200/80 bg-white px-4 py-3 shadow-sm sm:flex-row sm:items-center sm:justify-between">
+    <div class="flex flex-wrap items-center justify-between gap-3 sm:justify-start">
+      <span class="text-xs sm:text-sm font-medium text-slate-500">Baris <strong class="font-bold text-slate-900 tabular-nums">${pag.awalBaris}–${pag.akhirBaris}</strong> dari <strong class="font-bold text-slate-900 tabular-nums">${pag.total}</strong></span>
+      <label class="inline-flex items-center gap-2 text-xs sm:text-sm font-medium text-slate-500">
+        <span>Baris/hal</span>
+        <select data-per-hal aria-label="Jumlah baris per halaman" class="rounded-xl border border-slate-300 bg-white py-1.5 pl-3 pr-8 text-xs sm:text-sm font-semibold text-slate-800 shadow-sm transition-all focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20">${opsiHtml}</select>
+      </label>
+    </div>
+    <div class="flex items-center justify-between gap-1.5 sm:justify-end">
+      <button type="button" data-aksi="hal" data-nav="sebelum" data-id="${pag.hal - 1}" title="Halaman sebelumnya" aria-label="Halaman sebelumnya"${pag.hal <= 1 ? ' disabled' : ''} class="${btnNav}">${ikon(IKON.kiri, 'h-4 w-4')}</button>
+      <div class="hidden sm:flex items-center gap-1">${nomorHtml}</div>
+      <span class="px-2 text-xs font-semibold text-slate-500 tabular-nums sm:hidden">Hal <strong class="font-bold text-slate-900">${pag.hal}</strong> / <strong class="font-bold text-slate-900">${pag.totalHal}</strong></span>
+      <button type="button" data-aksi="hal" data-nav="lanjut" data-id="${pag.hal + 1}" title="Halaman berikutnya" aria-label="Halaman berikutnya"${pag.hal >= pag.totalHal ? ' disabled' : ''} class="${btnNav}">${ikon(IKON.kanan, 'h-4 w-4')}</button>
+    </div></nav>`
 }
 
 export function barAksiBawah({ pilihan, satuan, sibuk = false }) {

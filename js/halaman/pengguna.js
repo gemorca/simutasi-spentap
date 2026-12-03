@@ -2,7 +2,7 @@ import { panggilApi } from '../api.js'
 import {
   esc, KELAS, IKON, sibukTombol, memuat, judulHalaman, medan, tandaiGalat, bersihkanGalat, bacaForm, barSimpan, sibukSimpan,
   galatMuat, tabel, lencana, isiUlang, pasangAksi, pilihanMassal, barAlat, barAksiBawah, ringkasanMassal,
-  dialogKonfirmasi, dialogPasswordBaru, tampilPesan, notif,
+  dialogKonfirmasi, dialogPasswordBaru, tampilPesan, notif, tunda, buatPaginasi, infoPaginasi, barPaginasi,
 } from '../ui.js'
 import { NAMA_PERAN } from '../menu.js'
 import { periksa, wajib, minPanjang } from '../validasi.js'
@@ -30,20 +30,48 @@ const pilihanPeran = (u) => (u && u.peran === 'admin' ? PILIHAN_PERAN.filter((o)
 
 export function render(wadah, saya) {
   let daftar = []
+  let tampil = []
+  let sudahMuat = false
   let sibuk = false
   let layar = 0
+  let filter = { q: '', peran: '' }
   const pilihan = pilihanMassal()
+  const pag = buatPaginasi()
 
   const idStr = (u) => String(u.id)
   const cari = (id) => daftar.find((u) => idStr(u) === String(id))
   const sendiri = (u) => idStr(u) === String(saya.id)
-  const bisaDipilih = () => daftar.filter((u) => !sendiri(u))
+
+  function formFilter() {
+    const opsi = PILIHAN_PERAN.map((p) =>
+      `<option value="${esc(p.nilai)}"${p.nilai === filter.peran ? ' selected' : ''}>${esc(p.label)}</option>`).join('')
+    return `<form data-filter role="search" class="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
+      <label class="flt-cari grid min-w-[12rem] flex-1 gap-1.5 text-sm font-semibold text-slate-800">Cari pengguna
+        <input name="q" value="${esc(filter.q)}" placeholder="Nama atau username" autocomplete="off" class="${KELAS.input} font-normal"></label>
+      <label class="flt-lain grid gap-1.5 text-sm font-semibold text-slate-800">Filter Peran
+        <select name="peran" class="${KELAS.kontrol} font-normal"><option value="">Semua peran</option>${opsi}</select></label></form>`
+  }
+
+  function saring() {
+    const q = filter.q.trim().toLowerCase()
+    tampil = daftar.filter((u) => {
+      if (filter.peran && u.peran !== filter.peran) return false
+      if (q && !(String(u.nama) + ' ' + String(u.username)).toLowerCase().includes(q)) return false
+      return true
+    })
+    pilihan.setDaftar(tampil.filter((u) => !sendiri(u)).map(idStr))
+  }
 
   function gambarIsi() {
     const isi = wadah.querySelector('[data-isi]')
     if (!isi) return
+    const baris = pag.potong(tampil)
+    pilihan.setHalaman(baris.filter((u) => !sendiri(u)).map(idStr))
+    const totalBisaPilih = tampil.filter((u) => !sendiri(u)).length
+    const difilter = Boolean(filter.q.trim() || filter.peran)
+    const info = infoPaginasi(pag, SATUAN)
     isiUlang(isi,
-      barAlat({ pilihan, total: bisaDipilih().length, satuan: SATUAN, sibuk })
+      barAlat({ pilihan, total: totalBisaPilih, satuan: SATUAN, sibuk, info })
       + tabel({
         kolom: [
           { judul: 'Nama', isi: 'kiri', html: (u) => `<strong class="text-slate-900">${esc(u.nama)}</strong>` },
@@ -51,7 +79,7 @@ export function render(wadah, saya) {
           { judul: 'Peran', nilai: (u) => NAMA_PERAN[u.peran] || u.peran },
           { judul: 'Status', rata: 'tengah', html: (u) => lencana(u.aktif ? 'Aktif' : 'Nonaktif') },
         ],
-        baris: daftar,
+        baris,
         aksi: (u) => [
           { aksi: 'ubah', label: 'Edit', d: IKON.ubah, nada: 'biru' },
           { aksi: 'reset', label: 'Reset Password', d: IKON.kunci, nada: 'amber' },
@@ -64,26 +92,35 @@ export function render(wadah, saya) {
           ada: (id) => pilihan.ada(String(id)),
           semua: pilihan.semuaDipilih,
           sebagian: pilihan.sebagian,
+          nonaktifSemua: !pilihan.bisaPilihHalaman,
           label: (u) => (sendiri(u) ? 'Akun sendiri tidak dapat dihapus' : 'Pilih pengguna ' + u.username),
           nonaktif: sendiri,
         },
-        kosong: {
-          ikon: IK_ORANG, judul: 'Belum ada pengguna',
-          teks: 'Buat akun Petugas TU atau Kepala Sekolah lewat tombol Tambah Pengguna.',
-        },
+        kosong: difilter
+          ? {
+            ikon: IK_ORANG, judul: 'Tidak ada pengguna ditemukan',
+            teks: 'Ubah kata kunci atau pilih peran lain.',
+          }
+          : {
+            ikon: IK_ORANG, judul: 'Belum ada pengguna',
+            teks: 'Buat akun Petugas TU atau Kepala Sekolah lewat tombol Tambah Pengguna.',
+          },
       })
+      + barPaginasi(pag)
       + barAksiBawah({ pilihan, satuan: SATUAN, sibuk }))
   }
 
   async function muat() {
     const id = layar
     const isi = wadah.querySelector('[data-isi]')
+    if (!isi) return
     isi.innerHTML = memuat()
     try {
       const hasil = await panggilApi('penggunaDaftar')
       if (id !== layar || !wadah.isConnected) return
       daftar = hasil
-      pilihan.setDaftar(bisaDipilih().map(idStr))
+      sudahMuat = true
+      saring()
       gambarIsi()
     } catch (err) {
       if (id !== layar || !wadah.isConnected) return
@@ -99,9 +136,27 @@ export function render(wadah, saya) {
       judul: 'Kelola Pengguna',
       sub: 'Manajemen akun Administrator, Petugas TU, dan Kepala Sekolah.',
       aksi: `<button type="button" data-aksi="tambah" class="${KELAS.utama}">Tambah Pengguna</button>`,
-    }) + '<div data-isi></div>'
+    }) + formFilter() + '<div data-isi></div>'
     pasangAksi(wadah, PETA_DAFTAR)
+    const form = wadah.querySelector('[data-filter]')
+    const baca = () => { filter = { q: form.elements.q.value, peran: form.elements.peran.value } }
+    let terakhir = JSON.stringify(filter)
+    const terapkan = () => {
+      baca()
+      const tanda = JSON.stringify(filter)
+      if (tanda === terakhir) return
+      terakhir = tanda
+      pilihan.selesai()
+      pag.reset()
+      saring()
+      if (sudahMuat) gambarIsi()
+    }
+    const tundaCari = tunda(terapkan, 150)
+    form.addEventListener('input', (e) => { baca(); if (e.target.name === 'q') tundaCari() })
+    form.addEventListener('change', terapkan)
+    form.addEventListener('submit', (e) => { e.preventDefault(); terapkan() })
     if (segar) return muat()
+    saring()
     gambarIsi()
   }
 
@@ -157,7 +212,7 @@ export function render(wadah, saya) {
     sibuk = true
     gambarIsi()
     try {
-      const ids = pilihan.daftarId.map((id) => (cari(id) || {}).id)
+      const ids = pilihan.daftarId.map((id) => (cari(id) || {}).id).filter(Boolean)
       const hasil = await panggilApi('penggunaBulkDestroy', { ids })
       tampilPesan(ringkasanMassal(hasil, SATUAN))
       pilihan.selesai()
@@ -179,6 +234,7 @@ export function render(wadah, saya) {
     pilih: (id) => { pilihan.balik(id); gambarIsi() },
     'hapus-terpilih': hapusTerpilih,
     'muat-ulang': () => muat(),
+    ...pag.aksi(gambarIsi, () => wadah.querySelector('[data-isi]')),
   }
 
   function tampilForm(u) {

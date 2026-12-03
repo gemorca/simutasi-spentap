@@ -120,6 +120,9 @@ dialog.dlg {
     font-size: 16px;
     min-height: 2.875rem;
   }
+  select[data-per-hal] {
+    min-height: 2.375rem;
+  }
   textarea {
     min-height: 5rem;
   }

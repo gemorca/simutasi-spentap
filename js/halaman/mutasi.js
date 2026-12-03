@@ -2,6 +2,7 @@ import { panggilApi, ambilCache } from '../api.js'
 import {
   esc, KELAS, IKON, aksiIkon, judulHalaman, lencana, tabel, isiUlang, pasangAksi,
   pilihanMassal, barAlat, barAksiBawah, ringkasanMassal, dialogKonfirmasi, tampilPesan,
+  buatPaginasi, infoPaginasi, barPaginasi,
 } from '../ui.js'
 import { formFilterMutasi, pasangFilter, opsiKelas } from '../mutasiFilter.js'
 import { sumberMutasi } from '../sumberMutasi.js'
@@ -27,6 +28,7 @@ export function render(wadah, pengguna) {
   let kelas = []
   let kelasAda = false
   const sumber = sumberMutasi(filter)
+  const pag = buatPaginasi()
   const PEMILIK = 'siswaMasuk:' + pengguna.id
 
   function bukaForm(id, mutasiAwal = null) {
@@ -79,8 +81,11 @@ export function render(wadah, pengguna) {
       const isi = akar.querySelector('[data-isi]')
       if (!isi) return
       const hasil = hasilTerakhir
-      isiUlang(isi, `<p class="mb-3 text-sm font-semibold text-slate-500">Total Data: <strong class="text-slate-900">${esc(hasil.total)}</strong>${hasil.dipotong ? ' (ditampilkan 300 pertama)' : ''}</p>`
-        + (bisaTulis ? barAlat({ pilihan, total: hasil.daftar.length, satuan: SATUAN, sibuk }) : '')
+      const baris = pag.potong(hasil.daftar)
+      pilihan.setHalaman(baris.map(idStr))
+      const info = infoPaginasi(pag, SATUAN, hasil.dipotong ? 'ditampilkan 300 pertama' : '')
+      isiUlang(isi,
+        (bisaTulis ? barAlat({ pilihan, total: hasil.daftar.length, satuan: SATUAN, sibuk, info }) : `<div class="mb-3">${info}</div>`)
         + tabel({
           kolom: [
             { judul: 'Nama Siswa', isi: 'kiri', html: (m) => `<strong class="text-slate-900 font-bold">${esc(m.nama_siswa)}</strong>${m.sumber === 'arsip' ? ' <span class="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-xs font-semibold text-slate-500">Arsip</span>' : ''}` },
@@ -94,7 +99,7 @@ export function render(wadah, pengguna) {
               html: (m) => `<div class="inline-flex items-center justify-center gap-1.5"><button type="button" data-aksi="buka" data-id="${esc(m.id)}" class="${KELAS.tombol} ${KELAS.kecil}">Buka Detail</button>${bisaTulis ? aksiIkon({ aksi: 'hapus', id: m.id, label: 'Hapus permanen ' + m.nama_siswa, d: IKON.hapus, bahaya: true }) : ''}</div>`,
             },
           ],
-          baris: hasil.daftar,
+          baris,
           pilih: bisaTulis ? {
             aktif: pilihan.aktif,
             ada: (id) => pilihan.ada(String(id)),
@@ -104,6 +109,7 @@ export function render(wadah, pengguna) {
           } : null,
           kosong: { ikon: IKON.info, judul: 'Belum ada data siswa masuk' },
         })
+        + barPaginasi(pag)
         + (bisaTulis ? barAksiBawah({ pilihan, satuan: SATUAN, sibuk }) : ''))
     }
 
@@ -115,6 +121,7 @@ export function render(wadah, pengguna) {
     const muatIsi = () => sumber.muat(akar.querySelector('[data-isi]'), terapkanHasil)
     const saringIsi = () => {
       pilihan.selesai()
+      pag.reset()
       sumber.saring(akar.querySelector('[data-isi]'), terapkanHasil)
     }
 
@@ -179,6 +186,7 @@ export function render(wadah, pengguna) {
       pilih: (id) => { pilihan.balik(id); gambarIsi() },
       'hapus-terpilih': hapusTerpilih,
       'muat-ulang': () => muatIsi(),
+      ...pag.aksi(gambarIsi, () => akar.querySelector('[data-isi]')),
     })
     pasangFilter(akar.querySelector('[data-filter]'), filter, saringIsi)
     muatIsi()

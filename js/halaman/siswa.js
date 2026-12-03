@@ -3,7 +3,7 @@ import { saringSiswa } from '../saring.js'
 import {
   esc, KELAS, IKON, memuat, judulHalaman, medan, tandaiGalat, bersihkanGalat, bacaForm, barSimpan, sibukSimpan,
   galatMuat, tabel, lencana, isiUlang, pasangAksi, pilihanMassal, barAlat, barAksiBawah, ringkasanMassal,
-  dialogKonfirmasi, tampilPesan, notif, tunda, tandaiMemuat, namaJenisKelamin,
+  dialogKonfirmasi, tampilPesan, notif, tunda, tandaiMemuat, namaJenisKelamin, buatPaginasi, infoPaginasi, barPaginasi,
 } from '../ui.js'
 import { periksa, wajib } from '../validasi.js'
 import { bukaImporSiswa } from '../imporSiswa.js'
@@ -49,6 +49,7 @@ export function render(wadah, pengguna) {
   let layar = 0
   let urutanCari = 0
   const pilihan = pilihanMassal()
+  const pag = buatPaginasi()
 
   const idStr = (s) => String(s.id)
   const cari = (id) => hasil.daftar.find((s) => idStr(s) === String(id))
@@ -67,19 +68,20 @@ export function render(wadah, pengguna) {
     const opsi = kelas.map((k) =>
       `<option value="${esc(k.id)}"${String(k.id) === String(filter.kelas_id) ? ' selected' : ''}>${esc(k.nama_kelas + ' - ' + k.tahun_ajaran)}</option>`).join('')
     return `<form data-filter role="search" class="mb-6 flex flex-wrap items-end gap-3 rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm">
-      <label class="grid min-w-[12rem] flex-1 gap-1.5 text-sm font-semibold text-slate-800">Cari siswa
+      <label class="flt-cari grid min-w-[12rem] flex-1 gap-1.5 text-sm font-semibold text-slate-800">Cari siswa
         <input name="q" value="${esc(filter.q)}" placeholder="Nama atau NISN/NIS" autocomplete="off" class="${KELAS.input} font-normal"></label>
-      <label class="grid gap-1.5 text-sm font-semibold text-slate-800">Filter Kelas
+      <label class="flt-lain grid gap-1.5 text-sm font-semibold text-slate-800">Filter Kelas
         <select name="kelas_id" class="${KELAS.kontrol} font-normal"><option value="">Semua kelas</option>${opsi}</select></label></form>`
   }
 
   function gambarIsi() {
     const isi = wadah.querySelector('[data-isi]')
     if (!isi) return
-    const ringkas = `<p class="mb-3 text-sm font-semibold text-slate-500">Total Data: <strong class="text-slate-900">${esc(hasil.total)}</strong> siswa${hasil.dipotong ? ' (ditampilkan 300 pertama, persempit pencarian)' : ''}</p>`
+    const baris = pag.potong(hasil.daftar)
+    pilihan.setHalaman(baris.map(idStr))
+    const info = infoPaginasi(pag, SATUAN, hasil.dipotong ? 'ditampilkan 300 pertama, persempit pencarian' : '')
     isiUlang(isi,
-      ringkas
-      + (bisaHapus ? barAlat({ pilihan, total: hasil.daftar.length, satuan: SATUAN, sibuk }) : '')
+      (bisaHapus ? barAlat({ pilihan, total: hasil.daftar.length, satuan: SATUAN, sibuk, info }) : `<div class="mb-3">${info}</div>`)
       + tabel({
         kolom: [
           { judul: 'NISN/NIS', nilai: (s) => s.nisn_nis || '-' },
@@ -88,7 +90,7 @@ export function render(wadah, pengguna) {
           { judul: 'Kelas', nilai: (s) => s.nama_kelas },
           { judul: 'Status', rata: 'tengah', html: (s) => lencana(s.status) },
         ],
-        baris: hasil.daftar,
+        baris,
         aksi: () => [
           { aksi: 'detail', label: 'Lihat detail', d: IK_LIHAT },
           ...(admin ? [{ aksi: 'ubah', label: 'Ubah', d: IKON.ubah }] : []),
@@ -108,6 +110,7 @@ export function render(wadah, pengguna) {
             : 'Ubah kata kunci atau pilih kelas lain.',
         },
       })
+      + barPaginasi(pag)
       + (bisaHapus ? barAksiBawah({ pilihan, satuan: SATUAN, sibuk }) : ''))
   }
 
@@ -185,6 +188,7 @@ export function render(wadah, pengguna) {
       if (tanda === terakhir) return
       terakhir = tanda
       pilihan.selesai()
+      pag.reset()
       saring()
       gambarIsi()
     }
@@ -231,7 +235,7 @@ export function render(wadah, pengguna) {
     sibuk = true
     gambarIsi()
     try {
-      const ids = pilihan.daftarId.map((id) => (cari(id) || {}).id)
+      const ids = pilihan.daftarId.map((id) => (cari(id) || {}).id).filter(Boolean)
       const res = await panggilApi('siswaBulkDestroy', { ids })
       window.dispatchEvent(new Event('notif-segarkan'))
       tampilPesan(ringkasanMassal(res, SATUAN))
@@ -272,6 +276,7 @@ export function render(wadah, pengguna) {
     pilih: (id) => { pilihan.balik(id); gambarIsi() },
     'hapus-terpilih': hapusTerpilih,
     'muat-ulang': () => (adaData() ? segarkanSenyap(true) : tampilDaftar(true)),
+    ...pag.aksi(gambarIsi, () => wadah.querySelector('[data-isi]')),
   }
 
   async function tampilDetail(s) {

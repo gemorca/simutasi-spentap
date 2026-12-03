@@ -21,7 +21,7 @@
 @media print {
   @page { margin: 12mm; }
   body { background: #fff !important; font-size: 12px; color: #000 !important; }
-  #samping, #scrim, #lompat, #toast-wadah, #kunci, #aplikasi header, [data-periode] form { display: none !important; }
+  #samping, #scrim, #lompat, #toast-wadah, #kunci, #aplikasi header, [data-periode] form, [data-paginasi] { display: none !important; }
   #isi { padding: 0 !important; max-width: 100% !important; }
   table { page-break-inside: auto; width: 100% !important; }
   tr { page-break-inside: avoid; }
